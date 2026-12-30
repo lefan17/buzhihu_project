@@ -14,7 +14,7 @@ FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /build
 
 # 拷入 pom 与源码后直接打包（不单独执行 dependency:go-offline：它会向多个第三方仓库逐项探测
-# BOM/插件元数据，2026-12-30 本机构建时耗时超过 10 分钟仍未结束；直接 package 让 Maven 只解析实际用到的依赖）。
+# BOM/插件元数据，2026-12-30 本机构建时约 575 秒（近 10 分钟）仍未结束；直接 package 让 Maven 只解析实际用到的依赖）。
 # 产物名以 pom 的 finalName 为准，这里用通配查找，不写死版本号
 COPY buzhihu_project/springboot/pom.xml ./
 COPY buzhihu_project/springboot/src ./src

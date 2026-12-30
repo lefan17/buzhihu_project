@@ -2,7 +2,7 @@
 
 > 适用版本：后端 Spring Boot 3.5.16 / Java 17，前端 Vue 3 + Vite，数据库 MySQL 8.4 (LTS)。
 > 本文档所有命令均在**仓库根目录**（`buzhihu_project`，即 Git 根 / 含 `deploy/` 与 `manager.sql` 的那一层）执行。
-> 文中的部署物均经过 `docker compose config` 与 YAML / Nginx 配置静态核对；**三容器（mysql 8.4 / backend / frontend）已在本机 Docker Desktop（Linux 容器）用 `docker compose -f deploy/docker-compose.yml up -d --build` 实际构建并启动**，首次启动后经 Nginx 入口完成登录、看板、静态资源与 API 反代冒烟（证据见 `docs/UPGRADE_REPORT.md` 第 4 节与 `_audit/docker_compose_up.log`、`_audit/docker_verify.log`）。
+> 文中的部署物均经过 `docker compose config` 与 YAML / Nginx 配置静态核对；**三容器（mysql 8.4 / backend / frontend）已在本机 Docker Desktop（Linux 容器）用 `docker compose -f deploy/docker-compose.yml up -d --build` 实际构建并启动**，首次启动后经 Nginx 入口完成登录、看板、静态资源与 API 反代冒烟（证据见 `docs/UPGRADE_REPORT.md` 第 4 节与 `_audit/docker_compose_up3.log`（成功构建启动，exit=0）、`_audit/docker_verify.log`（手写冒烟留痕）；第 1/2 次失败构建记录为 `_audit/docker_compose_up.log`、`_audit/docker_compose_up2.log`）。
 
 ## 1. 部署架构
 
