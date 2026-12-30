@@ -2,28 +2,33 @@ package com.example.service;
 
 import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.util.ObjectUtil;
+import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONUtil;
 import com.example.common.enums.LikesModuleEnum;
 import com.example.common.enums.ResultCodeEnum;
 import com.example.common.enums.RoleEnum;
+import com.example.dto.BlogAddDTO;
+import com.example.dto.BlogUpdateDTO;
 import com.example.entity.*;
 import com.example.exception.CustomException;
 import com.example.mapper.ActivityMapper;
 import com.example.mapper.BlogMapper;
+import com.example.mapper.CategoryMapper;
 import com.example.mapper.CollectMapper;
 import com.example.mapper.CommentMapper;
 import com.example.mapper.LikesMapper;
 import com.example.mapper.NotificationMapper;
 import com.example.mapper.ReportMapper;
 import com.example.utils.HtmlUtils;
+import com.example.utils.PageUtils;
 import com.example.utils.TokenUtils;
-import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 
 import org.springframework.stereotype.Service;
+import org.springframework.beans.BeanUtils;
 import org.springframework.transaction.annotation.Transactional;
 
 
@@ -40,6 +45,8 @@ public class BlogService {
     private ActivityMapper activityMapper;
     @Resource
     private BlogMapper blogMapper;
+    @Resource
+    private CategoryMapper categoryMapper;
 
     @Resource
     UserService userService;
@@ -68,14 +75,18 @@ public class BlogService {
     /**
      * 新增
      */
-    public void add(Blog blog) {
+    public Integer add(BlogAddDTO dto) {
+        Blog blog = new Blog();
+        BeanUtils.copyProperties(dto, blog);
+        validateAndClean(blog);
         blog.setDate(DateUtil.today());
-        blog.setContent(HtmlUtils.sanitize(blog.getContent()));  // 富文本消毒，防 XSS
         Account currentUser = TokenUtils.getCurrentUser();
         if (RoleEnum.USER.name().equals(currentUser.getRole())) {
             blog.setUserId(currentUser.getId());
         }
+        blog.setReadCount(0);
         blogMapper.insert(blog);
+        return blog.getId();
     }
 
     /**
@@ -120,19 +131,42 @@ public class BlogService {
     /**
      * 修改
      */
-    public void updateById(Blog blog) {
-        if (blog.getId() == null) {
-            throw new CustomException(ResultCodeEnum.PARAM_ERROR);
+    public Integer updateById(BlogUpdateDTO dto) {
+        Blog dbBlog = blogMapper.selectById(dto.getId());
+        if (dbBlog == null) {
+            throw new CustomException(ResultCodeEnum.NOT_FOUND.code, "博客不存在");
         }
-        Blog dbBlog = blogMapper.selectById(blog.getId());
-        if (dbBlog != null) {
-            Account currentUser = TokenUtils.getCurrentUser();
-            if (RoleEnum.USER.name().equals(currentUser.getRole()) && !currentUser.getId().equals(dbBlog.getUserId())) {
-                throw new CustomException(ResultCodeEnum.NO_AUTH);
+        Account currentUser = TokenUtils.getCurrentUser();
+        if (RoleEnum.USER.name().equals(currentUser.getRole()) && !currentUser.getId().equals(dbBlog.getUserId())) {
+            throw new CustomException(ResultCodeEnum.NO_AUTH);
+        }
+        Blog blog = new Blog();
+        BeanUtils.copyProperties(dto, blog);
+        validateAndClean(blog);
+        blogMapper.updateById(blog);
+        return blog.getId();
+    }
+
+    private void validateAndClean(Blog blog) {
+        if (categoryMapper.selectById(blog.getCategoryId()) == null) {
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "博客分类不存在");
+        }
+        if (StrUtil.isNotBlank(blog.getTags())) {
+            try {
+                JSONArray tags = JSONUtil.parseArray(blog.getTags());
+                if (tags == null) {
+                    throw new IllegalArgumentException("null tags");
+                }
+            } catch (Exception e) {
+                throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "tags 必须是合法 JSON 数组");
             }
         }
-        blog.setContent(HtmlUtils.sanitize(blog.getContent()));  // 富文本消毒，防 XSS
-        blogMapper.updateById(blog);
+        String clean = HtmlUtils.sanitize(blog.getContent());
+        if (StrUtil.isBlank(clean)) {
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "博客内容消毒后不能为空");
+        }
+        blog.setContent(clean);
+        blog.setTitle(blog.getTitle().trim());
     }
 
     /**
@@ -143,6 +177,9 @@ public class BlogService {
      */
     public Blog selectById(Integer id) {
         Blog blog = blogMapper.selectById(id);
+        if (blog == null) {
+            throw new CustomException(ResultCodeEnum.NOT_FOUND.code, "博客不存在");
+        }
         // 作者信息可能不存在（如管理员创建的博客），需要判空
         User user = blog.getUserId() == null ? null : userService.selectById(blog.getUserId());
         if (user != null) {
@@ -189,7 +226,7 @@ public class BlogService {
      * 分页查询
      */
     public PageInfo<Blog> selectPage(Blog blog, Integer pageNum, Integer pageSize) {
-        PageHelper.startPage(pageNum, pageSize);
+        PageUtils.startPage(pageNum, pageSize);
         List<Blog> list = blogMapper.selectAll(blog);
         for (Blog b : list) {
             int likesCount = likesService.selectByFidAndModule(b.getId(), LikesModuleEnum.BLOG.getValue());
@@ -256,7 +293,7 @@ public class BlogService {
         if (RoleEnum.USER.name().equals(currentUser.getRole())) {
             blog.setUserId(currentUser.getId());
         }
-        PageHelper.startPage(pageNum, pageSize);
+        PageUtils.startPage(pageNum, pageSize);
         List<Blog> list = blogMapper.selectLike(blog);
         PageInfo<Blog> pageInfo = PageInfo.of(list);
         List<Blog> blogList = pageInfo.getList();
@@ -272,7 +309,7 @@ public class BlogService {
         if (RoleEnum.USER.name().equals(currentUser.getRole())) {
             blog.setUserId(currentUser.getId());
         }
-        PageHelper.startPage(pageNum, pageSize);
+        PageUtils.startPage(pageNum, pageSize);
         List<Blog> list = blogMapper.selectCollect(blog);
         PageInfo<Blog> pageInfo = PageInfo.of(list);
         List<Blog> blogList = pageInfo.getList();
@@ -288,7 +325,7 @@ public class BlogService {
         if (RoleEnum.USER.name().equals(currentUser.getRole())) {
             blog.setUserId(currentUser.getId());
         }
-        PageHelper.startPage(pageNum, pageSize);
+        PageUtils.startPage(pageNum, pageSize);
         List<Blog> list = blogMapper.selectComment(blog);
         PageInfo<Blog> pageInfo = PageInfo.of(list);
         List<Blog> blogList = pageInfo.getList();
@@ -305,7 +342,7 @@ public class BlogService {
     public PageInfo<Blog> selectFollow(Blog blog, Integer pageNum, Integer pageSize) {
         Account currentUser = TokenUtils.getCurrentUser();
         blog.setUserId(currentUser.getId());
-        PageHelper.startPage(pageNum, pageSize);
+        PageUtils.startPage(pageNum, pageSize);
         List<Blog> list = blogMapper.selectFollow(blog);
         PageInfo<Blog> pageInfo = PageInfo.of(list);
         List<Blog> blogList = pageInfo.getList();
@@ -317,7 +354,6 @@ public class BlogService {
     }
 
 }
-
 
 
 

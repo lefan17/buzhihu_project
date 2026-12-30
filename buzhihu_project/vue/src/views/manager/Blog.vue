@@ -20,7 +20,7 @@
         <el-table-column prop="title" label="标题" show-overflow-tooltip></el-table-column>
         <el-table-column prop="descr" label="简介" show-overflow-tooltip></el-table-column>
         <el-table-column prop="cover" label="封面">
-          <template v-slot="scope">
+          <template #default="scope">
             <div style="display: flex; align-items: center">
               <el-image style="width: 50px; height: 50px; border-radius: 5px" v-if="scope.row.cover"
                         :src="scope.row.cover" :preview-src-list="[scope.row.cover]"></el-image>
@@ -29,17 +29,17 @@
         </el-table-column>
         <el-table-column prop="categoryName" label="分类"></el-table-column>
         <el-table-column prop="tags" label="标签">
-          <template v-slot="scope">
-            <el-tag v-for="item in JSON.parse(scope.row.tags || '[]')" :key="item" style="margin-right: 5px">{{ item }}</el-tag>
+          <template #default="scope">
+            <el-tag v-for="tag in parseTags(scope.row.tags)" :key="tag" style="margin-right: 5px">{{ tag }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="userName" label="发布人"></el-table-column>
         <el-table-column prop="date" label="发布日期"></el-table-column>
         <el-table-column prop="readCount" label="浏览量"></el-table-column>
         <el-table-column label="操作" align="center" width="180">
-          <template v-slot="scope">
-            <el-button size="mini" type="primary" plain @click="handleEdit(scope.row)">编辑</el-button>
-            <el-button size="mini" type="danger" plain @click="del(scope.row.id)">删除</el-button>
+          <template #default="scope">
+            <el-button size="small" type="primary" plain @click="handleEdit(scope.row)">编辑</el-button>
+            <el-button size="small" type="danger" plain @click="del(scope.row.id)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -48,7 +48,7 @@
         <el-pagination
             background
             @current-change="handleCurrentChange"
-            :current-page="pageNum"
+            v-model:current-page="pageNum"
             :page-sizes="[5, 10, 20]"
             :page-size="pageSize"
             layout="total, prev, pager, next"
@@ -58,7 +58,7 @@
     </div>
 
 
-    <el-dialog title="信息" :visible.sync="fromVisible" width="60%" :close-on-click-modal="false" destroy-on-close>
+    <el-dialog title="信息" v-model="fromVisible" width="60%" :close-on-click-modal="false" destroy-on-close @closed="handleDialogClosed">
       <el-form :model="form" label-width="100px" style="padding-right: 50px" :rules="rules" ref="formRef">
         <el-form-item label="标题" prop="title">
           <el-input v-model="form.title" placeholder="标题"></el-input>
@@ -95,13 +95,29 @@
           </el-select>
         </el-form-item>
         <el-form-item label="内容" prop="content">
-          <div id="editor"></div>
+          <div style="width: 100%; border: 1px solid #dcdfe6; z-index: 0">
+            <Toolbar
+                style="border-bottom: 1px solid #dcdfe6"
+                :editor="editorRef"
+                :default-config="toolbarConfig"
+                mode="default"
+            />
+            <Editor
+                style="height: 380px; overflow-y: hidden;"
+                v-model="valueHtml"
+                :default-config="editorConfig"
+                mode="default"
+                @onCreated="handleCreated"
+            />
+          </div>
         </el-form-item>
       </el-form>
-      <div slot="footer" class="dialog-footer">
-        <el-button @click="fromVisible = false">取 消</el-button>
-        <el-button type="primary" @click="save">确 定</el-button>
-      </div>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="fromVisible = false">取 消</el-button>
+          <el-button type="primary" @click="save">确 定</el-button>
+        </div>
+      </template>
     </el-dialog>
 
 
@@ -109,11 +125,25 @@
 </template>
 
 <script>
-import E from "wangeditor"
-import hljs from 'highlight.js'
+import { shallowRef, onBeforeUnmount } from 'vue'
+import { Editor, Toolbar } from '@wangeditor/editor-for-vue'
+import '@wangeditor/editor/dist/css/style.css'
+import axios from 'axios'
+import { parseTags } from '@/utils/format'
 
 export default {
   name: "Blog",
+  components: { Editor, Toolbar },
+  setup() {
+    const editorRef = shallowRef(null)
+    onBeforeUnmount(() => {
+      if (editorRef.value) {
+        editorRef.value.destroy()
+      }
+      editorRef.value = null
+    })
+    return { editorRef }
+  },
   data() {
     return {
       tableData: [],  // 所有的数据
@@ -130,33 +160,72 @@ export default {
       ids: [],
       categoryList: [],
       tagsArr: [],
-      editor: null
+      valueHtml: '',
+      toolbarConfig: {},
+      editorConfig: {
+        placeholder: '请输入内容...',
+        MENU_CONF: {
+          uploadImage: {
+            customUpload: (file, insertFn) => {
+              const formData = new FormData()
+              formData.append('file', file)
+              axios.post(this.$baseUrl + '/files/editor/upload', formData, {
+                headers: { token: this.user.token || '' }
+              }).then(res => {
+                const body = res.data || {}
+                if (String(body.errno) !== '0') {
+                  this.$message.error(body.message || '图片上传失败')
+                  return
+                }
+                const list = Array.isArray(body.data) ? body.data : [body.data]
+                const item = list[0] || {}
+                const url = item.url || item.href || ''
+                if (url) {
+                  insertFn(url, item.alt || '', item.href || url)
+                } else {
+                  this.$message.error('图片上传失败：返回数据缺少 url')
+                }
+              }).catch(() => {
+                this.$message.error('图片上传失败')
+              })
+            }
+          }
+        }
+      }
     }
   },
   created() {
     this.load(1)
   },
   methods: {
+    parseTags,
+    handleCreated(editor) {
+      this.editorRef = editor
+    },
+    handleDialogClosed() {
+      // 弹窗 destroy-on-close 会卸载编辑器组件，这里主动销毁 wangEditor 实例避免内存泄漏
+      if (this.editorRef) {
+        this.editorRef.destroy()
+        this.editorRef = null
+      }
+    },
     handleAdd() {   // 新增数据
       this.form = {}  // 新增数据的时候清空数据
       this.tagsArr = []
-      this.setRichText()
+      this.valueHtml = ''
       this.fromVisible = true   // 打开弹窗
     },
     handleEdit(row) {   // 编辑数据
       this.form = JSON.parse(JSON.stringify(row))  // 给form对象赋值  注意要深拷贝数据
-      this.tagsArr = JSON.parse(this.form.tags || '[]')
+      this.tagsArr = parseTags(this.form.tags)
+      this.valueHtml = this.form.content || ''
       this.fromVisible = true   // 打开弹窗
-      this.setRichText()
-      setTimeout(() => {
-        this.editor.txt.html(this.form.content)
-      }, 0)
     },
     save() {   // 保存按钮触发的逻辑  它会触发新增或者更新
       this.$refs.formRef.validate((valid) => {
         if (valid) {
           this.form.tags = JSON.stringify(this.tagsArr)  // 把json数组转换成json字符串存到数据库
-          this.form.content = this.editor.txt.html()
+          this.form.content = this.valueHtml
           this.$request({
             url: this.form.id ? '/blog/update' : '/blog/add',
             method: this.form.id ? 'PUT' : 'POST',
@@ -236,21 +305,6 @@ export default {
     },
     handleCoverSuccess(res) {
       this.form.cover = res.data
-    },
-    setRichText() {
-      this.$nextTick(() => {
-        this.editor = new E(`#editor`)
-        this.editor.highlight = hljs
-        this.editor.config.uploadImgServer = this.$baseUrl + '/files/editor/upload'
-        this.editor.config.uploadFileName = 'file'
-        this.editor.config.uploadImgHeaders = {
-          token: this.user.token
-        }
-        this.editor.config.uploadImgParams = {
-          type: 'img',
-        }
-        this.editor.create()  // 创建
-      })
     },
   }
 }

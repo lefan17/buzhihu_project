@@ -1,30 +1,32 @@
 <template>
   <div class="container">
     <div style="width: 380px; padding: 50px 30px; background-color: rgba(255,255,255,.8); border-radius: 5px;">
-      <div style="text-align: center; font-size: 24px; margin-bottom: 30px; color: #333">博客平台</div>
+      <div style="text-align: center; font-size: 24px; margin-bottom: 30px; color: #333">不止乎 · 内容社区</div>
       <el-form :model="form" :rules="rules" ref="formRef">
         <el-form-item prop="username">
-          <el-input size="medium" prefix-icon="el-icon-user" placeholder="请输入账号"
-                    v-model="form.username"></el-input>
+          <el-input size="large" placeholder="请输入账号" v-model="form.username">
+            <template #prefix><el-icon><User /></el-icon></template>
+          </el-input>
         </el-form-item>
         <el-form-item prop="password">
-          <el-input size="medium" prefix-icon="el-icon-lock" placeholder="请输入密码" show-password
-                    v-model="form.password"></el-input>
+          <el-input size="large" placeholder="请输入密码" show-password v-model="form.password">
+            <template #prefix><el-icon><Lock /></el-icon></template>
+          </el-input>
         </el-form-item>
         <el-form-item prop="role">
           <el-radio-group v-model="form.role">
-            <el-radio label="ADMIN">管理员</el-radio>
-            <el-radio label="USER">用户</el-radio>
+            <el-radio value="ADMIN">管理员</el-radio>
+            <el-radio value="USER">用户</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item prop="code">
           <div style="display: flex">
-            <el-input style="flex: 1" size="medium" v-model="code"></el-input>
-            <Identify :identifyCode="identifyCode" @click.native="refreshCode"/>
+            <el-input style="flex: 1" size="large" v-model="code"></el-input>
+            <Identify :identifyCode="identifyCode" @click="refreshCode"/>
           </div>
         </el-form-item>
         <el-form-item>
-          <el-button size="medium" style="width: 100%; background-color: #2a60c9; border-color: #2a60c9; color: white"
+          <el-button size="large" style="width: 100%; background-color: #2a60c9; border-color: #2a60c9; color: white"
                      @click="login">登 录
           </el-button>
         </el-form-item>
@@ -95,7 +97,7 @@ export default {
         if (valid) {
           // 验证通过
           this.$request.post('/login', this.form).then(res => {
-            if (res.code === '200') {
+            if (String(res.code) === '200') {
               localStorage.setItem("xm-user", JSON.stringify(res.data))  // 存储用户数据
               this.$message.success("登陆成功")
               setTimeout(() => {

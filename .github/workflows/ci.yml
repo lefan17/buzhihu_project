@@ -1,0 +1,80 @@
+name: CI
+
+# 触发时机：push 到 main / upgrade/prod-hardening；针对 main 的 PR
+on:
+  push:
+    branches: [main, upgrade/prod-hardening]
+  pull_request:
+    branches: [main]
+
+# 只读权限即可（CI 只做构建，不推送镜像、不发布）
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: backend (Spring Boot 3.5 / Java 17)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        # 路径相对仓库根：后端工程在 buzhihu_project/springboot
+        working-directory: buzhihu_project/springboot
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: buzhihu_project/springboot/pom.xml
+
+      - name: Build backend jar (skip tests)
+        # 后端当前没有测试代码；后续补充 src/test 后可在此改为 mvn -B verify
+        run: mvn -B -DskipTests package
+
+      - name: Upload backend jar artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-jar
+          path: buzhihu_project/springboot/target/*.jar
+          if-no-files-found: error
+          retention-days: 7
+
+  frontend:
+    name: frontend (Vue 3 / Vite / Node 20)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        # 路径相对仓库根：前端工程在 buzhihu_project/vue
+        working-directory: buzhihu_project/vue
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: buzhihu_project/vue/package-lock.json
+
+      - name: Install dependencies (npm ci)
+        run: npm ci --no-audit --no-fund
+
+      - name: Build frontend (npm run build → dist/)
+        run: npm run build
+
+      - name: Upload frontend dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: buzhihu_project/vue/dist
+          if-no-files-found: error
+          retention-days: 7

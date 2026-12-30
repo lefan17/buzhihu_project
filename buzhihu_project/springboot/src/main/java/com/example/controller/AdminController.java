@@ -5,7 +5,7 @@ import com.example.entity.Admin;
 import com.example.service.AdminService;
 import com.github.pagehelper.PageInfo;
 import org.springframework.web.bind.annotation.*;
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.util.List;
 
 /**
@@ -23,8 +23,7 @@ public class AdminController {
      */
     @PostMapping("/add")
     public Result add(@RequestBody Admin admin) {
-        adminService.add(admin);
-        return Result.success();
+        return Result.success(adminService.add(admin));
     }
 
     /**

@@ -26,6 +26,10 @@ public class Account {
 
     private String token;
 
+    /** 改密时递增，旧 JWT 随即失效；不对外序列化。 */
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    private Integer tokenVersion;
+
     public Integer getId() {
         return id;
     }
@@ -96,5 +100,13 @@ public class Account {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public Integer getTokenVersion() {
+        return tokenVersion;
+    }
+
+    public void setTokenVersion(Integer tokenVersion) {
+        this.tokenVersion = tokenVersion;
     }
 }

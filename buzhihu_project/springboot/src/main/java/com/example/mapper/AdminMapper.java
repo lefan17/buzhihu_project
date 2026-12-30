@@ -2,6 +2,8 @@ package com.example.mapper;
 
 import com.example.entity.Admin;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Update;
 
 import java.util.List;
 
@@ -37,4 +39,7 @@ public interface AdminMapper {
 
     @Select("select * from admin where username = #{username}")
     Admin selectByUsername(String username);
+
+    @Update("update admin set password = #{password}, token_version = token_version + 1 where id = #{id}")
+    int updatePasswordAndIncrementTokenVersion(@Param("id") Integer id, @Param("password") String password);
 }

@@ -41,3 +41,10 @@ _m2repo/
 _audit/
 .agent-teams/
 .workbuddy/
+# 升级过程中的本机备份文件（*.bak-<时间戳>）不入库
+*.bak-*
+
+# 本地环境变量（真实密钥不入库；模板为 deploy/.env.example）
+deploy/.env
+.env
+.env.local

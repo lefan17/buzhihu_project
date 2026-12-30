@@ -1,6 +1,6 @@
 <template>
   <div>
-    <div class="front-notice"><i class="el-icon-bell" style="margin-right: 2px"></i>公告：{{ top }}</div>
+    <div class="front-notice"><el-icon style="margin-right: 2px"><Bell /></el-icon>公告：{{ top }}</div>
     <!--头部-->
     <div class="front-header">
       <div class="front-header-left">
@@ -29,10 +29,12 @@
         </div>
         <div v-else>
           <el-popover placement="bottom" width="380" trigger="click" @show="loadNotification">
-            <div slot="reference" style="position: relative; cursor: pointer; margin-right: 18px; display: inline-block; vertical-align: middle">
-              <i class="el-icon-bell" style="font-size: 20px; color: #333"></i>
-              <span v-if="unread > 0" class="notify-badge">{{ unread > 99 ? '99+' : unread }}</span>
-            </div>
+            <template #reference>
+              <div style="position: relative; cursor: pointer; margin-right: 18px; display: inline-block; vertical-align: middle">
+                <el-icon style="font-size: 20px; color: #333"><Bell /></el-icon>
+                <span v-if="unread > 0" class="notify-badge">{{ unread > 99 ? '99+' : unread }}</span>
+              </div>
+            </template>
             <div>
               <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; border-bottom: 1px solid #eee">
                 <span style="font-weight: bold">消息通知</span>
@@ -40,7 +42,7 @@
               </div>
               <div style="max-height: 300px; overflow: auto">
                 <div v-for="item in notifyList" :key="item.id" class="notify-item" @click="goNotify(item)">
-                  <img :src="item.actorAvatar || 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png'" alt="" style="width: 32px; height: 32px; border-radius: 50%">
+                  <img :src="item.actorAvatar || defaultAvatar" alt="" style="width: 32px; height: 32px; border-radius: 50%">
                   <div style="flex: 1; min-width: 0">
                     <div class="line1" :class="{ 'notify-unread': item.isRead === 0 }">{{ item.content }}</div>
                     <div style="color: #999; font-size: 12px">{{ item.time }}</div>
@@ -52,16 +54,18 @@
           </el-popover>
           <el-dropdown>
             <div class="front-header-dropdown">
-              <img :src="user.avatar" alt="">
+              <img :src="user.avatar || defaultAvatar" alt="">
               <div style="margin-left: 10px">
-                <span>{{ user.name }}</span><i class="el-icon-arrow-down" style="margin-left: 5px"></i>
+                <span>{{ user.name }}</span><el-icon style="margin-left: 5px"><ArrowDown /></el-icon>
               </div>
             </div>
-            <el-dropdown-menu slot="dropdown">
-              <el-dropdown-item>
-                <div style="text-decoration: none" @click="logout">退出</div>
-              </el-dropdown-item>
-            </el-dropdown-menu>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item>
+                  <div style="text-decoration: none" @click="logout">退出</div>
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
           </el-dropdown>
         </div>
       </div>
@@ -75,6 +79,7 @@
 </template>
 
 <script>
+import defaultAvatar from '@/assets/imgs/default-avatar.svg'
 
 export default {
   name: "FrontLayout",
@@ -86,7 +91,9 @@ export default {
       user: JSON.parse(localStorage.getItem("xm-user") || '{}'),
       title: this.$route.query.title,
       notifyList: [],
-      unread: 0
+      unread: 0,
+      defaultAvatar,
+      noticeTimer: null
     }
   },
 
@@ -96,9 +103,28 @@ export default {
       this.loadUnread()
     }
   },
+  beforeUnmount() {
+    this.clearNoticeTimer()
+  },
   methods: {
     goSearch(){
-      location.href =('/front/search?title=' + this.title)
+      location.href = '/front/search?title=' + encodeURIComponent(this.title || '')
+    },
+    clearNoticeTimer() {
+      if (this.noticeTimer) {
+        clearInterval(this.noticeTimer)
+        this.noticeTimer = null
+      }
+    },
+    startNoticeTicker() {
+      this.clearNoticeTimer()
+      if (!this.notice || !this.notice.length) return
+      let i = 0
+      this.top = this.notice[0].content
+      this.noticeTimer = setInterval(() => {
+        i = (i + 1) % this.notice.length
+        this.top = this.notice[i].content
+      }, 2500)
     },
     loadUnread() {
       this.$request.get('/notification/unreadCount').then(res => {
@@ -136,18 +162,8 @@ export default {
     },
     loadNotice() {
       this.$request.get('/notice/selectAll').then(res => {
-        this.notice = res.data
-        let i = 0
-        if (this.notice && this.notice.length) {
-          this.top = this.notice[0].content
-          setInterval(() => {
-            this.top = this.notice[i].content
-            i++
-            if (i === this.notice.length) {
-              i = 0
-            }
-          }, 2500)
-        }
+        this.notice = res.data || []
+        this.startNoticeTicker()
       })
     },
     updateUser() {

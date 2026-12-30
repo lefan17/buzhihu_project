@@ -3,20 +3,20 @@ package com.example.common.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
-import javax.annotation.PostConstruct;
+import jakarta.annotation.PostConstruct;
 import java.util.Arrays;
 import java.util.List;
 
 /**
  * JWT 配置：签名密钥与 token 有效期（小时）。
- * 安全要求：密钥必须由部署环境通过环境变量 JWT_SECRET 注入，代码中不再内置任何默认值；
- * 启动阶段强校验（非空、长度≥32、非弱口令 / 不含历史默认标记），不满足则拒绝启动（fail-fast）。
+ * dev 提供本地开发默认值；application-prod.yml 清除该默认值，强制生产环境注入。
+ * 启动阶段强校验（非空、长度≥32、非弱口令），不满足则拒绝启动（fail-fast）。
  */
 @Component
 @ConfigurationProperties(prefix = "jwt")
 public class JwtProperties {
 
-    /** HMAC256 签名密钥（必须由环境变量 JWT_SECRET 注入，无默认值） */
+    /** HMAC256 签名密钥（生产必须由环境变量 JWT_SECRET 注入） */
     private String secret;
 
     /** token 有效期（小时） */

@@ -2,11 +2,14 @@ package com.example.controller;
 
 import com.example.common.Result;
 import com.example.entity.Activity;
+import com.example.dto.ActivityAddDTO;
+import com.example.dto.ActivityUpdateDTO;
 import com.example.entity.Blog;
 import com.example.service.ActivityService;
 import com.github.pagehelper.PageInfo;
 import org.springframework.web.bind.annotation.*;
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
+import jakarta.validation.Valid;
 import java.util.List;
 
 /**
@@ -23,9 +26,8 @@ public class ActivityController {
      * 新增
      */
     @PostMapping("/add")
-    public Result add(@RequestBody Activity activity) {
-        activityService.add(activity);
-        return Result.success();
+    public Result add(@Valid @RequestBody ActivityAddDTO dto) {
+        return Result.success(activityService.add(dto));
     }
 
     /**
@@ -50,9 +52,8 @@ public class ActivityController {
      * 修改
      */
     @PutMapping("/update")
-    public Result updateById(@RequestBody Activity activity) {
-        activityService.updateById(activity);
-        return Result.success();
+    public Result updateById(@Valid @RequestBody ActivityUpdateDTO dto) {
+        return Result.success(activityService.updateById(dto));
     }
 
     /**

@@ -2,10 +2,13 @@ package com.example.controller;
 
 import com.example.common.Result;
 import com.example.entity.Comment;
+import com.example.dto.CommentAddDTO;
+import com.example.dto.CommentUpdateDTO;
 import com.example.service.CommentService;
 import com.github.pagehelper.PageInfo;
 import org.springframework.web.bind.annotation.*;
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
+import jakarta.validation.Valid;
 import java.util.List;
 
 /**
@@ -22,9 +25,8 @@ public class CommentController {
      * 新增
      */
     @PostMapping("/add")
-    public Result add(@RequestBody Comment comment) {
-        commentService.add(comment);
-        return Result.success();
+    public Result add(@Valid @RequestBody CommentAddDTO dto) {
+        return Result.success(commentService.add(dto));
     }
 
     /**
@@ -49,9 +51,9 @@ public class CommentController {
      * 修改
      */
     @PutMapping("/update")
-    public Result updateById(@RequestBody Comment comment) {
-        commentService.updateById(comment);
-        return Result.success();
+    public Result updateById(@Valid @RequestBody CommentUpdateDTO dto) {
+        commentService.updateById(dto);
+        return Result.success(dto.getId());
     }
 
     /**

@@ -50,4 +50,10 @@ public class PasswordUtils {
     public static boolean isLegacy(String stored) {
         return ObjectUtil.isNotEmpty(stored) && stored.matches(MD5_PATTERN);
     }
+
+    /** 8-32位，且同时包含字母和数字。 */
+    public static boolean isStrong(String raw) {
+        return raw != null && raw.length() >= 8 && raw.length() <= 32
+                && raw.matches(".*[A-Za-z].*") && raw.matches(".*\\d.*");
+    }
 }

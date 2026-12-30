@@ -115,7 +115,7 @@
     background-color: #00162a;
 }
 
-.el-submenu__title {
+.el-sub-menu__title {
     color: #ddd;
     background-color: #011223 !important;
     height: 50px;
@@ -146,7 +146,7 @@
     color: #fff !important;
 }
 
-.el-submenu__title:hover {
+.el-sub-menu__title:hover {
     /*background-color: #222 !important;*/
 }
 
@@ -160,7 +160,7 @@
     background-color: #46a6ff !important;
 }
 
-.el-submenu__icon-arrow {
+.el-sub-menu__icon-arrow {
     color: #ddd !important;
     margin-top: -5px;
 }
@@ -181,4 +181,3 @@ th.el-table__cell {
     background-color: #f8f8f8 !important;
     color: #666;
 }
-

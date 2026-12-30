@@ -12,7 +12,7 @@
 
     <div>
       <div style="display: flex; grid-gap: 20px; margin-bottom: 20px" v-for="item in commentList" :key="item.id">
-        <img :src="item.avatar" alt="" style="width: 50px; height: 50px; border-radius: 50%">
+        <img :src="item.avatar || defaultAvatar" alt="" style="width: 50px; height: 50px; border-radius: 50%">
         <div style="flex: 1">
           <!--                这是第一级评论-->
           <div style="margin-bottom: 10px">
@@ -22,9 +22,8 @@
                 item.time
               }}</span>
               <span style="cursor: pointer;" :class="{ 'comment-active' : item.showReplyInput }"
-                    @click="handleShowReplyInput(item)"><i class="el-icon-s-comment"></i>评论</span>
-              <span style="margin-left: 20px; cursor: pointer" @click="del(item.id)" v-if="item.userId === user.id"><i
-                  class="el-icon-delete"></i>删除</span>
+                    @click="handleShowReplyInput(item)"><el-icon><ChatDotRound /></el-icon>评论</span>
+              <span style="margin-left: 20px; cursor: pointer" @click="del(item.id)" v-if="item.userId === user.id"><el-icon><Delete /></el-icon>删除</span>
               <span style="margin-left: 20px; cursor: pointer" @click="openReport(item)">举报</span>
             </div>
             <div v-if="item.showReplyInput">
@@ -36,7 +35,7 @@
           </div>
           <!--                这是回复-->
           <div style="display: flex;  grid-gap: 20px; margin-bottom: 20px" v-for="sub in item.children" :key="sub.id">
-            <img :src="sub.avatar" alt="" style="width: 50px; height: 50px; border-radius: 50%">
+            <img :src="sub.avatar || defaultAvatar" alt="" style="width: 50px; height: 50px; border-radius: 50%">
             <div style="flex: 1">
               <div style="color: #666; margin-bottom: 10px">{{ sub.userName }} <span style="color: #333"
                                                                                      v-if="sub.replyUser !== item.userName">回复  {{
@@ -46,9 +45,8 @@
               <div style="color: #888; font-size: 13px; margin-bottom: 10px"><span
                   style="margin-right: 20px">{{ sub.time }}</span>
                 <span style="cursor: pointer;" :class="{ 'comment-active' : sub.showReplyInput }"
-                      @click="handleShowReplyInput(sub)"><i class="el-icon-s-comment"></i>评论</span>
-                <span style="margin-left: 20px; cursor: pointer" @click="del(sub.id)" v-if="sub.userId === user.id"><i
-                    class="el-icon-delete"></i>删除</span>
+                      @click="handleShowReplyInput(sub)"><el-icon><ChatDotRound /></el-icon>评论</span>
+                <span style="margin-left: 20px; cursor: pointer" @click="del(sub.id)" v-if="sub.userId === user.id"><el-icon><Delete /></el-icon>删除</span>
                 <span style="margin-left: 20px; cursor: pointer" @click="openReport(sub)">举报</span>
               </div>
               <div v-if="sub.showReplyInput">
@@ -63,19 +61,21 @@
       </div>
     </div>
 
-    <el-dialog title="举报评论" :visible.sync="reportVisible" width="420px" :close-on-click-modal="false">
+    <el-dialog title="举报评论" v-model="reportVisible" width="420px" :close-on-click-modal="false">
       <el-radio-group v-model="reportReason" style="margin-bottom: 12px; display: flex; flex-wrap: wrap">
-        <el-radio label="垃圾广告" style="margin: 0 12px 6px 0"></el-radio>
-        <el-radio label="违法违规" style="margin: 0 12px 6px 0"></el-radio>
-        <el-radio label="色情低俗" style="margin: 0 12px 6px 0"></el-radio>
-        <el-radio label="侵权抄袭" style="margin: 0 12px 6px 0"></el-radio>
-        <el-radio label="其他" style="margin: 0 12px 6px 0"></el-radio>
+        <el-radio value="垃圾广告" style="margin: 0 12px 6px 0">垃圾广告</el-radio>
+        <el-radio value="违法违规" style="margin: 0 12px 6px 0">违法违规</el-radio>
+        <el-radio value="色情低俗" style="margin: 0 12px 6px 0">色情低俗</el-radio>
+        <el-radio value="侵权抄袭" style="margin: 0 12px 6px 0">侵权抄袭</el-radio>
+        <el-radio value="其他" style="margin: 0 12px 6px 0">其他</el-radio>
       </el-radio-group>
       <el-input type="textarea" :rows="3" v-model="reportDetail" placeholder="补充说明（选填）"></el-input>
-      <div slot="footer">
-        <el-button @click="reportVisible = false">取 消</el-button>
-        <el-button type="primary" @click="submitReport">提交举报</el-button>
-      </div>
+      <template #footer>
+        <div>
+          <el-button @click="reportVisible = false">取 消</el-button>
+          <el-button type="primary" @click="submitReport">提交举报</el-button>
+        </div>
+      </template>
     </el-dialog>
   </div>
   <!--  评论结束   -->
@@ -83,6 +83,8 @@
 </template>
 
 <script>
+import defaultAvatar from '@/assets/imgs/default-avatar.svg'
+
 export default {
   name: "CommentComponent",
   props: {
@@ -98,7 +100,8 @@ export default {
       reportVisible: false,
       reportReason: '',
       reportDetail: '',
-      reportTarget: null
+      reportTarget: null,
+      defaultAvatar
     }
   },
   created() {
@@ -145,7 +148,7 @@ export default {
       })
     },
     handleShowReplyInput(item) {
-      this.$set(item, 'showReplyInput', !item.showReplyInput)
+      item.showReplyInput = !item.showReplyInput
     },
     addReplay(item) {
       this.$request.post('/comment/add', {

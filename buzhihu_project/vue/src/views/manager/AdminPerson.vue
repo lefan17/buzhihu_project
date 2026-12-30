@@ -11,7 +11,7 @@
               :on-success="handleAvatarSuccess"
           >
             <img v-if="user.avatar" :src="user.avatar" class="avatar" />
-            <i v-else class="el-icon-plus avatar-uploader-icon"></i>
+            <el-icon v-else class="avatar-uploader-icon"><Plus /></el-icon>
           </el-upload>
         </div>
         <el-form-item label="用户名" prop="username">
@@ -65,27 +65,27 @@ export default {
     },
     handleAvatarSuccess(response, file, fileList) {
       // 把user的头像属性换成上传的图片的链接
-      this.$set(this.user, 'avatar', response.data)
+      this.user.avatar = response.data
     },
   }
 }
 </script>
 
 <style scoped>
-/deep/.el-form-item__label {
+:deep(.el-form-item__label) {
   font-weight: bold;
 }
-/deep/.el-upload {
+:deep(.el-upload) {
   border-radius: 50%;
 }
-/deep/.avatar-uploader .el-upload {
+:deep(.avatar-uploader .el-upload) {
   border: 1px dashed #d9d9d9;
   cursor: pointer;
   position: relative;
   overflow: hidden;
   border-radius: 50%;
 }
-/deep/.avatar-uploader .el-upload:hover {
+:deep(.avatar-uploader .el-upload:hover) {
   border-color: #409EFF;
 }
 .avatar-uploader-icon {

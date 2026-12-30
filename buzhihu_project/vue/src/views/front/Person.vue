@@ -67,7 +67,7 @@ export default {
   },
   data() {
     return {
-      activeName: '个人资料',
+      activeName: this.$route.query.tab === 'blogs' ? '我发表的博客' : '个人资料',
       likeCurrent: '博客',
       collectCurrent: '博客',
       commentCurrent: '博客',
@@ -85,15 +85,15 @@ export default {
 </script>
 
 <style scoped>
-/deep/ .el-form-item__label {
+:deep(.el-form-item__label) {
   font-weight: bold;
 }
 
-/deep/ .el-upload {
+:deep(.el-upload) {
   border-radius: 50%;
 }
 
-/deep/ .avatar-uploader .el-upload {
+:deep(.avatar-uploader .el-upload) {
   border: 1px dashed #d9d9d9;
   cursor: pointer;
   position: relative;
@@ -101,7 +101,7 @@ export default {
   border-radius: 50%;
 }
 
-/deep/ .avatar-uploader .el-upload:hover {
+:deep(.avatar-uploader .el-upload:hover) {
   border-color: #409EFF;
 }
 
@@ -134,7 +134,6 @@ export default {
   color: white !important;
 }
 </style>
-
 
 
 

@@ -1,7 +1,7 @@
 <template>
   <div style="padding: 20px">
     <el-card>
-      <div slot="header"><span>我的举报</span></div>
+      <template #header><span>我的举报</span></template>
       <el-table :data="tableData" strip>
         <el-table-column prop="id" label="ID" width="70" align="center"></el-table-column>
         <el-table-column prop="module" label="模块" width="80" align="center"></el-table-column>
@@ -9,7 +9,7 @@
         <el-table-column prop="reason" label="举报原因" show-overflow-tooltip></el-table-column>
         <el-table-column prop="time" label="举报时间" width="170"></el-table-column>
         <el-table-column label="状态" width="90" align="center">
-          <template v-slot="scope">
+          <template #default="scope">
             <el-tag :type="scope.row.status === 1 ? 'success' : 'danger'">
               {{ scope.row.status === 1 ? '已处理' : '待处理' }}
             </el-tag>
@@ -19,7 +19,7 @@
         <el-table-column prop="handleTime" label="处理时间" width="170"></el-table-column>
       </el-table>
       <div style="margin-top: 15px; text-align: right">
-        <el-pagination background @current-change="load" :current-page="pageNum" :page-size="pageSize"
+        <el-pagination background @current-change="load" v-model:current-page="pageNum" :page-size="pageSize"
                        layout="total, prev, pager, next" :total="total"></el-pagination>
       </div>
       <div v-if="!tableData.length" style="text-align: center; color: #999; padding: 20px">暂无举报记录</div>

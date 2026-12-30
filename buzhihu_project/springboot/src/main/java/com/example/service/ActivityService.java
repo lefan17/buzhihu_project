@@ -1,8 +1,12 @@
 package com.example.service;
 
 import cn.hutool.core.date.DateUtil;
+import com.example.common.enums.ResultCodeEnum;
 import com.example.common.enums.RoleEnum;
+import com.example.dto.ActivityAddDTO;
+import com.example.dto.ActivityUpdateDTO;
 import com.example.entity.*;
+import com.example.exception.CustomException;
 import com.example.mapper.ActivityMapper;
 import com.example.mapper.ActivitySignMapper;
 import com.example.mapper.CollectMapper;
@@ -11,16 +15,19 @@ import com.example.mapper.LikesMapper;
 import com.example.mapper.NotificationMapper;
 import com.example.mapper.ReportMapper;
 import com.example.utils.HtmlUtils;
+import com.example.utils.PageUtils;
 import com.example.utils.TokenUtils;
-import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 
 import org.springframework.stereotype.Service;
+import org.springframework.beans.BeanUtils;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -64,18 +71,20 @@ public class ActivityService {
      * 新增（写入活动归属人，修复 owner 断链）
      */
     @Transactional(rollbackFor = Exception.class)
-    public void add(Activity activity) {
-        activity.setContent(HtmlUtils.sanitize(activity.getContent()));  // 富文本消毒，防 XSS
+    public Integer add(ActivityAddDTO dto) {
+        Activity activity = new Activity();
+        BeanUtils.copyProperties(dto, activity);
+        validateActivity(activity);
         Account currentUser = TokenUtils.getCurrentUser();
         // F-01：仅普通用户创建时才写 owner；管理员/系统创建绝不把 admin.id 写入 user_id，
         // 否则 activity.user_id 与 user 表同号，通知/BAN 会误伤同号普通用户。无 USER owner 时保持 null。
         if (currentUser != null && RoleEnum.USER.name().equals(currentUser.getRole()) && currentUser.getId() != null) {
             activity.setUserId(currentUser.getId());
         }
-        if (activity.getSignCount() == null) {
-            activity.setSignCount(0);
-        }
+        activity.setReadCount(0);
+        activity.setSignCount(0);
         activityMapper.insert(activity);
+        return activity.getId();
     }
 
     /**
@@ -105,9 +114,35 @@ public class ActivityService {
     /**
      * 修改
      */
-    public void updateById(Activity activity) {
-        activity.setContent(HtmlUtils.sanitize(activity.getContent()));  // 富文本消毒，防 XSS
+    public Integer updateById(ActivityUpdateDTO dto) {
+        Activity dbActivity = activityMapper.selectById(dto.getId());
+        if (dbActivity == null) {
+            throw new CustomException(ResultCodeEnum.NOT_FOUND.code, "活动不存在");
+        }
+        Account currentUser = TokenUtils.getCurrentUser();
+        if (RoleEnum.USER.name().equals(currentUser.getRole())
+                && !currentUser.getId().equals(dbActivity.getUserId())) {
+            throw new CustomException(ResultCodeEnum.NO_AUTH);
+        }
+        Activity activity = new Activity();
+        BeanUtils.copyProperties(dto, activity);
+        validateActivity(activity);
         activityMapper.updateById(activity);
+        return activity.getId();
+    }
+
+    private void validateActivity(Activity activity) {
+        activity.setContent(HtmlUtils.sanitize(activity.getContent()));
+        activity.setName(activity.getName().trim());
+        try {
+            LocalDate start = LocalDate.parse(activity.getStart());
+            LocalDate end = LocalDate.parse(activity.getEnd());
+            if (end.isBefore(start)) {
+                throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "结束日期不能早于开始日期");
+            }
+        } catch (DateTimeParseException e) {
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "日期必须是有效的 yyyy-MM-dd");
+        }
     }
 
     /**
@@ -137,7 +172,7 @@ public class ActivityService {
      * 分页查询
      */
     public PageInfo<Activity> selectPage(Activity activity, Integer pageNum, Integer pageSize) {
-        PageHelper.startPage(pageNum, pageSize);
+        PageUtils.startPage(pageNum, pageSize);
         List<Activity> list = activityMapper.selectAll(activity);
         PageInfo<Activity> pageInfo = PageInfo.of(list);
         List<Activity> activityList = pageInfo.getList();
@@ -197,7 +232,7 @@ public class ActivityService {
         if (RoleEnum.USER.name().equals(currentUser.getRole())) {
             activity.setUserId(currentUser.getId());
         }
-        PageHelper.startPage(pageNum, pageSize);
+        PageUtils.startPage(pageNum, pageSize);
         List<Activity> list = activityMapper.selectUser(activity);
         PageInfo<Activity> pageInfo = PageInfo.of(list);
         List<Activity> activityList = pageInfo.getList();
@@ -212,7 +247,7 @@ public class ActivityService {
         if (RoleEnum.USER.name().equals(currentUser.getRole())) {
             activity.setUserId(currentUser.getId());
         }
-        PageHelper.startPage(pageNum, pageSize);
+        PageUtils.startPage(pageNum, pageSize);
         List<Activity> list = activityMapper.selectLike(activity);
         PageInfo<Activity> pageInfo = PageInfo.of(list);
         List<Activity> activityList = pageInfo.getList();
@@ -227,7 +262,7 @@ public class ActivityService {
         if (RoleEnum.USER.name().equals(currentUser.getRole())) {
             activity.setUserId(currentUser.getId());
         }
-        PageHelper.startPage(pageNum, pageSize);
+        PageUtils.startPage(pageNum, pageSize);
         List<Activity> list = activityMapper.selectCollect(activity);
         PageInfo<Activity> pageInfo = PageInfo.of(list);
         List<Activity> activityList = pageInfo.getList();
@@ -242,7 +277,7 @@ public class ActivityService {
         if (RoleEnum.USER.name().equals(currentUser.getRole())) {
             activity.setUserId(currentUser.getId());
         }
-        PageHelper.startPage(pageNum, pageSize);
+        PageUtils.startPage(pageNum, pageSize);
         List<Activity> list = activityMapper.selectComment(activity);
         PageInfo<Activity> pageInfo = PageInfo.of(list);
         List<Activity> activityList = pageInfo.getList();

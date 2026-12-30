@@ -4,6 +4,7 @@ public enum ResultCodeEnum {
     SUCCESS("200", "成功"),
 
     PARAM_ERROR("400", "参数异常"),
+    NOT_FOUND("404", "资源不存在"),
     TOKEN_INVALID_ERROR("401", "无效的token"),
     TOKEN_CHECK_ERROR("401", "token验证失败，请重新登录"),
     PARAM_LOST_ERROR("4001", "参数缺失"),

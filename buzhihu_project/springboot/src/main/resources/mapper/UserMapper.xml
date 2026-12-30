@@ -5,7 +5,7 @@
 <mapper namespace="com.example.mapper.UserMapper">
 
 
-    <insert id="insert">
+    <insert id="insert" parameterType="com.example.entity.User" useGeneratedKeys="true" keyProperty="id">
         insert into user
         <trim prefix="(" suffix=")" suffixOverrides=",">
             <if test="id != null">id,</if>
@@ -21,6 +21,7 @@
             <if test="birth != null">birth,</if>
             <if test="status != null">status,</if>
             <if test="createTime != null">create_time,</if>
+            <if test="tokenVersion != null">token_version,</if>
         </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="id != null">#{id},</if>
@@ -36,6 +37,7 @@
             <if test="birth != null">#{birth},</if>
             <if test="status != null">#{status},</if>
             <if test="createTime != null">#{createTime},</if>
+            <if test="tokenVersion != null">#{tokenVersion},</if>
         </trim>
     </insert>
     <update id="updateById">
@@ -76,6 +78,9 @@
             </if>
             <if test="createTime != null">
                 create_time = #{createTime},
+            </if>
+            <if test="tokenVersion != null">
+                token_version = #{tokenVersion},
             </if>
         </set>
         where id = #{id}

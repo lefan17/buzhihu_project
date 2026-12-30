@@ -5,17 +5,20 @@ import cn.hutool.core.util.StrUtil;
 import com.example.common.Result;
 import com.example.common.enums.ResultCodeEnum;
 import com.example.common.enums.RoleEnum;
+import com.example.dto.RegisterDTO;
 import com.example.entity.Account;
 import com.example.exception.CustomException;
 import com.example.service.AdminService;
 import com.example.service.LoginAttemptService;
 import com.example.service.UserService;
 import com.example.utils.TokenUtils;
+import com.example.utils.PasswordUtils;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
 
-import javax.annotation.Resource;
-import javax.servlet.http.HttpServletRequest;
+import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.Arrays;
 
 /**
@@ -100,17 +103,8 @@ public class WebController {
      * 注册
      */
     @PostMapping("/register")
-    public Result register(@RequestBody Account account) {
-        if (StrUtil.isBlank(account.getUsername()) || StrUtil.isBlank(account.getPassword())
-                || ObjectUtil.isEmpty(account.getRole())) {
-            return Result.error(ResultCodeEnum.PARAM_LOST_ERROR);
-        }
-        if (RoleEnum.USER.name().equals(account.getRole())) {
-            userService.register(account);
-        }else {
-            return Result.error(ResultCodeEnum.PARAM_ERROR);
-        }
-        return Result.success();
+    public Result register(@Valid @RequestBody RegisterDTO dto) {
+        return Result.success(userService.register(dto).getId());
     }
 
     /**
@@ -125,8 +119,8 @@ public class WebController {
         if (StrUtil.isBlank(account.getPassword()) || StrUtil.isBlank(account.getNewPassword())) {
             return Result.error(ResultCodeEnum.PARAM_LOST_ERROR);
         }
-        if (account.getNewPassword().trim().length() < 6) {
-            return Result.error(ResultCodeEnum.PARAM_ERROR.code, "新密码长度不能少于6位");
+        if (!PasswordUtils.isStrong(account.getNewPassword())) {
+            return Result.error(ResultCodeEnum.PARAM_ERROR.code, "新密码须为8-32位且同时包含字母和数字");
         }
         // 只按认证上下文中的角色分派，忽略请求体 role/username
         if (RoleEnum.ADMIN.name().equals(currentUser.getRole())) {

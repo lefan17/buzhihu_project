@@ -28,8 +28,7 @@
         <div class="card" style="margin-bottom: 10px">
           <div style="display: flex; align-items: center; padding-bottom: 10px; border-bottom: 1px solid #ddd">
             <div style="font-size: 20px; flex: 1">文章榜单</div>
-            <div style="font-size: 12px; color: #666; cursor: pointer;" @click="refreshTop"><i
-                class="el-icon-refresh"></i> 换一换
+            <div style="font-size: 12px; color: #666; cursor: pointer;" @click="refreshTop"><el-icon><Refresh /></el-icon> 换一换
             </div>
           </div>
           <div>
@@ -56,8 +55,7 @@
 
         <div style="line-height: 30px; color: #666; padding: 0 10px">
           <div>举报邮箱： lefan17@outlook.com</div>
-          <div> 座机电话： 19186820741</div>
-          <div> 京ICP备案 @版权所有-马乐帆</div>
+          <div>不止乎 · 课程项目</div>
         </div>
 
       </div>
@@ -80,10 +78,6 @@ export default {
     return {
       current: '全部博客',  //当前选中的分类名称
       categoryList: [],
-      tableData: [],  // 所有的数据
-      pageNum: 1,   // 当前的页码
-      pageSize: 10,  // 每页显示的个数
-      total: 0,
       topList: [],
       showList: [],
       lastIndex: 0,
@@ -92,8 +86,6 @@ export default {
   },
   mounted() {
     this.load()
-
-    this.loadBlogs(1)
 
     this.refreshTop()
 
@@ -113,12 +105,12 @@ export default {
         let i = 1
         this.topList.forEach(item => item.index = i++)
 
-        // 0  5  0
-        if (this.lastIndex === 20) {
+        // 榜单轮换：下标越界时回到开头（列表不足 5 条或已轮完一圈均从 0 重新开始）
+        if (this.lastIndex >= this.topList.length) {
           this.lastIndex = 0
         }
-        this.showList = this.topList.slice(this.lastIndex, this.lastIndex + 5)  // 0-5   5- 10  // 0-5
-        this.lastIndex += 5  // 5  10  5
+        this.showList = this.topList.slice(this.lastIndex, this.lastIndex + 5)
+        this.lastIndex += 5
       })
     },
     selectCategory(categoryName) {
@@ -130,22 +122,6 @@ export default {
         this.categoryList = res.data || []
         this.categoryList.unshift({name: '全部博客'})
       })
-    },
-    loadBlogs(pageNum) {
-      if (pageNum) this.pageNum = pageNum
-      this.$request.get('/blog/selectPage', {
-        params: {
-          pageNum: this.pageNum,
-          pageSize: this.pageSize,
-          categoryName: this.current === '全部博客' ? null : this.current,
-        }
-      }).then(res => {
-        this.tableData = res.data?.list
-        this.total = res.data?.total
-      })
-    },
-    handleCurrentChange(pageNum) {
-      this.load(pageNum)
     },
   }
 }

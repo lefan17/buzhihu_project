@@ -3,6 +3,8 @@ package com.example.utils;
 import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.util.ObjectUtil;
 import com.auth0.jwt.JWT;
+import com.auth0.jwt.JWTVerifier;
+import com.auth0.jwt.interfaces.DecodedJWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.example.common.Constants;
 import com.example.common.config.JwtProperties;
@@ -16,9 +18,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-import javax.annotation.PostConstruct;
-import javax.annotation.Resource;
-import javax.servlet.http.HttpServletRequest;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.Date;
 
 /**
@@ -52,17 +54,11 @@ public class TokenUtils {
     /**
      * 生成token（使用独立 JWT 密钥，不再以用户密码哈希作为签名密钥）
      */
-    public static String createToken(String data) {
-        return createToken(data, staticJwtProperties.getSecret());
-    }
-
-    /**
-     * 生成token
-     */
-    public static String createToken(String data, String sign) {
+    public static String createToken(String data, Integer tokenVersion) {
         return JWT.create().withAudience(data) // 将 userId-role 保存到 token 里面,作为载荷
+                .withClaim("tv", tokenVersion == null ? 0 : tokenVersion)
                 .withExpiresAt(DateUtil.offsetHour(new Date(), staticJwtProperties.getExpireHours())) // 有效期由配置决定
-                .sign(Algorithm.HMAC256(sign)); // 以 sign（JWT 独立密钥）作为签名密钥
+                .sign(Algorithm.HMAC256(staticJwtProperties.getSecret()));
     }
 
     /**
@@ -73,14 +69,25 @@ public class TokenUtils {
             HttpServletRequest request = ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest();
             String token = request.getHeader(Constants.TOKEN);
             if (ObjectUtil.isNotEmpty(token)) {
-                String userRole = JWT.decode(token).getAudience().get(0);
+                JWTVerifier verifier = JWT.require(Algorithm.HMAC256(staticJwtProperties.getSecret())).build();
+                DecodedJWT jwt = verifier.verify(token);
+                String userRole = jwt.getAudience().get(0);
                 String userId = userRole.split("-")[0];  // 获取用户id
                 String role = userRole.split("-")[1];    // 获取角色
+                Account account;
                 if (RoleEnum.ADMIN.name().equals(role)) {
-                    return staticAdminService.selectById(Integer.valueOf(userId));
+                    account = staticAdminService.selectById(Integer.valueOf(userId));
                 }else if (RoleEnum.USER.name().equals(role)) {
-                    return staticUserService.selectById(Integer.valueOf(userId));
+                    account = staticUserService.selectById(Integer.valueOf(userId));
+                } else {
+                    return new Account();
                 }
+                Integer claimVersion = jwt.getClaim("tv").asInt();
+                int currentVersion = account == null || account.getTokenVersion() == null ? 0 : account.getTokenVersion();
+                if (account == null || claimVersion == null || claimVersion != currentVersion) {
+                    return new Account();
+                }
+                return account;
             }
         } catch (Exception e) {
             log.error("获取当前用户信息出错", e);
@@ -88,4 +95,3 @@ public class TokenUtils {
         return new Account();  // 返回空的账号对象
     }
 }
-

@@ -16,8 +16,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import javax.annotation.Resource;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -37,23 +37,15 @@ public class FileController {
     // 文件上传存储路径
     private static final String filePath = System.getProperty("user.dir") + "/files/";
 
-    // 允许上传的扩展名（图片/文档/常用媒体，已移除可执行脚本风险的 svg）
+    // 仅允许图片，扩展名与魔数必须同时匹配。
     private static final List<String> ALLOWED_EXT = Arrays.asList(
-            "jpg", "jpeg", "png", "gif", "webp", "bmp", "ico",
-            "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt",
-            "mp3", "mp4", "zip");
+            "jpg", "jpeg", "png", "gif", "webp", "bmp");
 
     // 单文件上限 20MB
     private static final long MAX_FILE_SIZE = 20L * 1024 * 1024;
 
     @Resource
     private AuthUtils authUtils;
-
-    @Value("${server.port:9090}")
-    private String port;
-
-    @Value("${ip:localhost}")
-    private String ip;
 
     @Value("${public-base-url:}")
     private String publicBaseUrl;
@@ -74,7 +66,7 @@ public class FileController {
     }
 
     /**
-     * 校验文件扩展名与大小
+     * 校验文件扩展名、大小与文件头魔数。
      */
     private String checkFile(MultipartFile file) {
         if (file == null || file.isEmpty()) {
@@ -88,7 +80,30 @@ public class FileController {
         if (!ALLOWED_EXT.contains(ext)) {
             return "不支持的文件类型：" + ext;
         }
+        try {
+            byte[] header = file.getInputStream().readNBytes(12);
+            if (!matchesMagic(ext, header)) {
+                return "文件内容与图片扩展名不匹配";
+            }
+        } catch (IOException e) {
+            return "无法读取上传文件";
+        }
         return null;
+    }
+
+    private boolean matchesMagic(String ext, byte[] h) {
+        if (h.length < 3) {
+            return false;
+        }
+        return switch (ext) {
+            case "jpg", "jpeg" -> (h[0] & 0xFF) == 0xFF && (h[1] & 0xFF) == 0xD8 && (h[2] & 0xFF) == 0xFF;
+            case "png" -> h.length >= 4 && (h[0] & 0xFF) == 0x89 && h[1] == 'P' && h[2] == 'N' && h[3] == 'G';
+            case "gif" -> h[0] == 'G' && h[1] == 'I' && h[2] == 'F';
+            case "bmp" -> h[0] == 'B' && h[1] == 'M';
+            case "webp" -> h.length >= 12 && h[0] == 'R' && h[1] == 'I' && h[2] == 'F' && h[3] == 'F'
+                    && h[8] == 'W' && h[9] == 'E' && h[10] == 'B' && h[11] == 'P';
+            default -> false;
+        };
     }
 
     private String extOf(MultipartFile file) {
@@ -147,8 +162,6 @@ public class FileController {
                 return "image/webp";
             case "bmp":
                 return "image/bmp";
-            case "ico":
-                return "image/x-icon";
             default:
                 return "application/octet-stream";
         }
@@ -162,7 +175,7 @@ public class FileController {
         requireLogin();
         String error = checkFile(file);
         if (error != null) {
-            throw new CustomException(ResultCodeEnum.FILE_TYPE_ERROR.code, error);
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, error);
         }
         String fileName;
         synchronized (FileController.class) {
@@ -178,7 +191,6 @@ public class FileController {
         } catch (Exception e) {
             throw new CustomException(ResultCodeEnum.FILE_UPLOAD_ERROR);
         }
-        String http = "http://" + ip + ":" + port + "/files/";
         return Result.success(fileUrl(fileName));
     }
 
@@ -205,7 +217,6 @@ public class FileController {
         } catch (Exception e) {
             return Dict.create().set("errno", 1).set("message", "文件上传失败");
         }
-        String http = "http://" + ip + ":" + port + "/files/";
         return Dict.create().set("errno", 0).set("data", CollUtil.newArrayList(Dict.create().set("url", fileUrl(fileName))));
     }
 

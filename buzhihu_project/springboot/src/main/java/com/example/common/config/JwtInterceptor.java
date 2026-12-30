@@ -5,6 +5,7 @@ import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTVerifier;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.exceptions.JWTVerificationException;
+import com.auth0.jwt.interfaces.DecodedJWT;
 import com.example.common.Constants;
 import com.example.common.enums.ResultCodeEnum;
 import com.example.common.enums.RoleEnum;
@@ -17,9 +18,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
-import javax.annotation.Resource;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * jwt拦截器
@@ -42,18 +43,16 @@ public class JwtInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-        // 1. 从http请求的header中获取token，没拿到再从参数里拿一次
+        // 1. token 只从 Header 获取，禁止查询串回退。
         String token = request.getHeader(Constants.TOKEN);
-        if (ObjectUtil.isEmpty(token)) {
-            token = request.getParameter(Constants.TOKEN);
-        }
         if (ObjectUtil.isEmpty(token)) {
             throw new CustomException(ResultCodeEnum.TOKEN_INVALID_ERROR);
         }
         // 2. 先验签（必须）：伪造/错误密钥的 token 在此即失败，且不触发任何用户查询
+        DecodedJWT jwt;
         try {
             JWTVerifier jwtVerifier = JWT.require(Algorithm.HMAC256(jwtProperties.getSecret())).build();
-            jwtVerifier.verify(token);
+            jwt = jwtVerifier.verify(token);
         } catch (JWTVerificationException e) {
             throw new CustomException(ResultCodeEnum.TOKEN_CHECK_ERROR);
         }
@@ -61,7 +60,7 @@ public class JwtInterceptor implements HandlerInterceptor {
         Integer userId;
         String role;
         try {
-            String userRole = JWT.decode(token).getAudience().get(0);
+            String userRole = jwt.getAudience().get(0);
             userId = Integer.valueOf(userRole.split("-")[0]);
             role = userRole.split("-")[1];
         } catch (Exception e) {
@@ -81,7 +80,13 @@ public class JwtInterceptor implements HandlerInterceptor {
         if ("1".equals(account.getStatus())) {
             throw new CustomException(ResultCodeEnum.USER_BANNED);
         }
-        // 5. 后台管理接口仅允许管理员访问
+        // 5. 改密后 token_version 递增，旧令牌立即失效；历史无 tv claim 的令牌同样拒绝。
+        Integer claimVersion = jwt.getClaim("tv").asInt();
+        int currentVersion = account.getTokenVersion() == null ? 0 : account.getTokenVersion();
+        if (claimVersion == null || claimVersion != currentVersion) {
+            throw new CustomException(ResultCodeEnum.TOKEN_CHECK_ERROR);
+        }
+        // 6. 后台管理接口仅允许管理员访问
         if (requireAdmin(request.getRequestURI()) && !RoleEnum.ADMIN.name().equals(role)) {
             throw new CustomException(ResultCodeEnum.NO_AUTH);
         }

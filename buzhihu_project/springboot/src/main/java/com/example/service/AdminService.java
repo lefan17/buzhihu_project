@@ -1,5 +1,7 @@
 package com.example.service;
 
+import com.example.utils.PageUtils;
+
 import cn.hutool.core.util.ObjectUtil;
 import com.example.common.Constants;
 import com.example.common.enums.ResultCodeEnum;
@@ -10,12 +12,13 @@ import com.example.exception.CustomException;
 import com.example.mapper.AdminMapper;
 import com.example.utils.PasswordUtils;
 import com.example.utils.TokenUtils;
+import org.springframework.dao.DuplicateKeyException;
 import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.util.List;
 
 /**
@@ -30,13 +33,16 @@ public class AdminService {
     /**
      * 新增
      */
-    public void add(Admin admin) {
+    public Integer add(Admin admin) {
+        if (admin.getUsername() == null || !admin.getUsername().matches("^[A-Za-z0-9_]{3,20}$")) {
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "用户名须为3-20位字母、数字或下划线");
+        }
+        if (!PasswordUtils.isStrong(admin.getPassword())) {
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "管理员密码须为8-32位且同时包含字母和数字");
+        }
         Admin dbAdmin = adminMapper.selectByUsername(admin.getUsername());
         if (ObjectUtil.isNotNull(dbAdmin)) {
             throw new CustomException(ResultCodeEnum.USER_EXIST_ERROR);
-        }
-        if (ObjectUtil.isEmpty(admin.getPassword())) {
-            admin.setPassword(Constants.USER_DEFAULT_PASSWORD);
         }
         //密码 BCrypt 加盐哈希存储
         admin.setPassword(PasswordUtils.encode(admin.getPassword()));
@@ -44,7 +50,13 @@ public class AdminService {
             admin.setName(admin.getUsername());
         }
         admin.setRole(RoleEnum.ADMIN.name());
-        adminMapper.insert(admin);
+        admin.setTokenVersion(0);
+        try {
+            adminMapper.insert(admin);
+        } catch (DuplicateKeyException e) {
+            throw new CustomException(ResultCodeEnum.USER_EXIST_ERROR);
+        }
+        return admin.getId();
     }
 
     /**
@@ -88,7 +100,7 @@ public class AdminService {
      * 分页查询
      */
     public PageInfo<Admin> selectPage(Admin admin, Integer pageNum, Integer pageSize) {
-        PageHelper.startPage(pageNum, pageSize);
+        PageUtils.startPage(pageNum, pageSize);
         List<Admin> list = adminMapper.selectAll(admin);
         return PageInfo.of(list);
     }
@@ -112,7 +124,7 @@ public class AdminService {
         }
         // 生成token（使用独立密钥）
         String tokenData = dbAdmin.getId() + "-" + RoleEnum.ADMIN.name();
-        String token = TokenUtils.createToken(tokenData);
+        String token = TokenUtils.createToken(tokenData, dbAdmin.getTokenVersion());
         dbAdmin.setToken(token);
         return dbAdmin;
     }
@@ -130,8 +142,13 @@ public class AdminService {
         if (!PasswordUtils.matches(account.getPassword(), dbAdmin.getPassword())) {
             throw new CustomException(ResultCodeEnum.PARAM_PASSWORD_ERROR);
         }
-        dbAdmin.setPassword(PasswordUtils.encode(account.getNewPassword()));
-        adminMapper.updateById(dbAdmin);
+        if (!PasswordUtils.isStrong(account.getNewPassword())) {
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "新密码须为8-32位且同时包含字母和数字");
+        }
+        String encoded = PasswordUtils.encode(account.getNewPassword());
+        adminMapper.updatePasswordAndIncrementTokenVersion(dbAdmin.getId(), encoded);
+        dbAdmin.setPassword(encoded);
+        dbAdmin.setTokenVersion((dbAdmin.getTokenVersion() == null ? 0 : dbAdmin.getTokenVersion()) + 1);
     }
 
 }

@@ -1,11 +1,13 @@
 package com.example.service;
 
+import com.example.utils.PageUtils;
+
 import com.example.entity.Category;
 import com.example.mapper.BlogMapper;
 import com.example.mapper.CategoryMapper;
 import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
@@ -73,7 +75,7 @@ public class CategoryService {
      * 分页查询
      */
     public PageInfo<Category> selectPage(Category category, Integer pageNum, Integer pageSize) {
-        PageHelper.startPage(pageNum, pageSize);
+        PageUtils.startPage(pageNum, pageSize);
         List<Category> list = categoryMapper.selectAll(category);
         return PageInfo.of(list);
     }

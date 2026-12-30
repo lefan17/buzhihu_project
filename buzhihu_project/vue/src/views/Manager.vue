@@ -8,7 +8,7 @@
       </div>
 
       <div class="manager-header-center">
-        <el-breadcrumb separator-class="el-icon-arrow-right">
+        <el-breadcrumb separator="/">
           <el-breadcrumb-item :to="{ path: '/' }">首页</el-breadcrumb-item>
           <el-breadcrumb-item :to="{ path: $route.path }">{{ $route.meta.name }}</el-breadcrumb-item>
         </el-breadcrumb>
@@ -17,14 +17,16 @@
       <div class="manager-header-right">
         <el-dropdown placement="bottom">
           <div class="avatar">
-            <img :src="user.avatar || 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png'" />
+            <img :src="user.avatar || defaultAvatar" />
             <div>{{ user.name ||  '管理员' }}</div>
           </div>
-          <el-dropdown-menu slot="dropdown">
-            <el-dropdown-item @click.native="goToPerson">个人信息</el-dropdown-item>
-            <el-dropdown-item @click.native="$router.push('/password')">修改密码</el-dropdown-item>
-            <el-dropdown-item @click.native="logout">退出登录</el-dropdown-item>
-          </el-dropdown-menu>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item @click="goToPerson">个人信息</el-dropdown-item>
+              <el-dropdown-item @click="$router.push('/password')">修改密码</el-dropdown-item>
+              <el-dropdown-item @click="logout">退出登录</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
         </el-dropdown>
       </div>
     </div>
@@ -35,12 +37,12 @@
       <div class="manager-main-left">
         <el-menu :default-openeds="['info', 'user']" router style="border: none" :default-active="$route.path">
           <el-menu-item index="/home">
-            <i class="el-icon-s-home"></i>
-            <span slot="title">系统首页</span>
+            <el-icon><HomeFilled /></el-icon>
+            <template #title><span>系统首页</span></template>
           </el-menu-item>
-          <el-submenu index="info">
-            <template slot="title">
-              <i class="el-icon-menu"></i><span>信息管理</span>
+          <el-sub-menu index="info">
+            <template #title>
+              <el-icon><Menu /></el-icon><span>信息管理</span>
             </template>
             <el-menu-item index="/category">博客分类</el-menu-item>
             <el-menu-item index="/notice">公告信息</el-menu-item>
@@ -48,15 +50,15 @@
             <el-menu-item index="/blog">博客信息</el-menu-item>
             <el-menu-item index="/comment">评论信息</el-menu-item>
             <el-menu-item index="/report">举报处理</el-menu-item>
-          </el-submenu>
+          </el-sub-menu>
 
-          <el-submenu index="user">
-            <template slot="title">
-              <i class="el-icon-menu"></i><span>用户管理</span>
+          <el-sub-menu index="user">
+            <template #title>
+              <el-icon><Menu /></el-icon><span>用户管理</span>
             </template>
             <el-menu-item index="/admin">管理员信息</el-menu-item>
             <el-menu-item index="/user">用户信息</el-menu-item>
-          </el-submenu>
+          </el-sub-menu>
         </el-menu>
       </div>
 
@@ -70,11 +72,14 @@
 </template>
 
 <script>
+import defaultAvatar from '@/assets/imgs/default-avatar.svg'
+
 export default {
   name: "Manager",
   data() {
     return {
       user: JSON.parse(localStorage.getItem('xm-user') || '{}'),
+      defaultAvatar
     }
   },
   created() {

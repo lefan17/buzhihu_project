@@ -9,24 +9,24 @@
           <div style="color: #666; font-size: 13px; line-height: 22px; text-align: justify; margin-bottom: 10px">
             {{ activity.descr }}
           </div>
-          <div style="color: #666; margin-bottom: 10px"><i class="el-icon-date"></i> 时间 <span
+          <div style="color: #666; margin-bottom: 10px"><el-icon><Calendar /></el-icon> 时间 <span
               style="margin-left: 5px">{{ activity.start }} ~ {{ activity.end }}</span></div>
-          <div style="color: #666; margin-bottom: 10px"><i class="el-icon-location"></i> 地址
+          <div style="color: #666; margin-bottom: 10px"><el-icon><Location /></el-icon> 地址
             <a style="color: #2a60c9; margin-left: 5px" :href="activity.address"
                v-if="activity.form === '线上'">{{ activity.address }}</a>
             <span style="margin-left: 5px" v-else>{{ activity.address }}</span>
-            <el-tag style="margin-left: 5px" type="primary" size="mini">{{ activity.form }}</el-tag>
+            <el-tag style="margin-left: 5px" type="primary" size="small">{{ activity.form }}</el-tag>
           </div>
           <div style="display: flex; align-items: center; margin-bottom: 10px">
             <div style="flex: 1">
-              <el-tag type="info" size="mini">已报名 {{ activity.signCount || 0 }}{{ activity.maxCount ? ' / ' + activity.maxCount : '' }}</el-tag>
+              <el-tag type="info" size="small">已报名 {{ activity.signCount || 0 }}{{ activity.maxCount ? ' / ' + activity.maxCount : '' }}</el-tag>
             </div>
           </div>
           <div style="display: flex; align-items: center">
             <div style="flex: 1">
               <el-button type="primary" disabled v-if="activity.isEnd" key="已结束">已结束</el-button>
               <el-button type="success" v-else-if="activity.isSign" key="signText" @click="cancel"
-                         @mouseenter.native="signText='取消报名'" @mouseleave="signText='已报名'">{{ signText }}
+                         @mouseenter="signText='取消报名'" @mouseleave="signText='已报名'">{{ signText }}
               </el-button>
               <el-button type="primary" disabled v-else-if="activityFull" key="已满员">已满员</el-button>
               <el-button type="primary" v-else @click="sign">报 名</el-button>
@@ -51,19 +51,21 @@
       </div>
     </div>
 
-    <el-dialog title="举报内容" :visible.sync="reportVisible" width="420px" :close-on-click-modal="false">
+    <el-dialog title="举报内容" v-model="reportVisible" width="420px" :close-on-click-modal="false">
       <el-radio-group v-model="reportReason" style="margin-bottom: 12px; display: flex; flex-wrap: wrap">
-        <el-radio label="垃圾广告" style="margin: 0 12px 6px 0"></el-radio>
-        <el-radio label="违法违规" style="margin: 0 12px 6px 0"></el-radio>
-        <el-radio label="色情低俗" style="margin: 0 12px 6px 0"></el-radio>
-        <el-radio label="侵权抄袭" style="margin: 0 12px 6px 0"></el-radio>
-        <el-radio label="其他" style="margin: 0 12px 6px 0"></el-radio>
+        <el-radio value="垃圾广告" style="margin: 0 12px 6px 0">垃圾广告</el-radio>
+        <el-radio value="违法违规" style="margin: 0 12px 6px 0">违法违规</el-radio>
+        <el-radio value="色情低俗" style="margin: 0 12px 6px 0">色情低俗</el-radio>
+        <el-radio value="侵权抄袭" style="margin: 0 12px 6px 0">侵权抄袭</el-radio>
+        <el-radio value="其他" style="margin: 0 12px 6px 0">其他</el-radio>
       </el-radio-group>
       <el-input type="textarea" :rows="3" v-model="reportDetail" placeholder="补充说明（选填）"></el-input>
-      <div slot="footer">
-        <el-button @click="reportVisible = false">取 消</el-button>
-        <el-button type="primary" @click="submitReport">提交举报</el-button>
-      </div>
+      <template #footer>
+        <div>
+          <el-button @click="reportVisible = false">取 消</el-button>
+          <el-button type="primary" @click="submitReport">提交举报</el-button>
+        </div>
+      </template>
     </el-dialog>
 
     <div class="card" style="margin-bottom: 10px">

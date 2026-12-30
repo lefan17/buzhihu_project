@@ -6,9 +6,9 @@
         <div class="card" style="padding: 30px; margin-bottom: 10px">
           <div style="font-weight: bold; font-size: 24px; margin-bottom: 20px">{{ blog.title }}</div>
           <div style="color: #666; margin-bottom: 20px">
-            <span style="margin-right: 20px"><i class="el-icon-user"></i> <a :href="'/front/user?userId=' + blog.userId" style="color: #333">{{ blog.userName }}</a></span>
-            <span style="margin-right: 20px"><i class="el-icon-date"></i> {{ blog.date }}</span>
-            <span style="margin-right: 20px"><i class="el-icon-eye"></i> {{ blog.readCount }}</span>
+            <span style="margin-right: 20px"><el-icon><User /></el-icon> <a :href="'/front/user?userId=' + blog.userId" style="color: #333">{{ blog.userName }}</a></span>
+            <span style="margin-right: 20px"><el-icon><Calendar /></el-icon> {{ blog.date }}</span>
+            <span style="margin-right: 20px"><el-icon><View /></el-icon> {{ blog.readCount }}</span>
             <span>
               <el-tag v-for="item in tagsArr" :key="item" type="primary" style="margin-right:5px">{{ item }}</el-tag>
             </span>
@@ -22,10 +22,8 @@
 
         <!--     点赞和收藏数据   -->
         <div class="card" style="text-align: center; font-size: 20px; color: #666; margin-bottom: 10px">
-          <span style="margin-right: 20px; cursor: pointer;" @click="setLikes" :class="{ 'active' : blog.userLike }"><i
-              class="el-icon-like"></i> {{ blog.likesCount }}</span>
-          <span style=" cursor: pointer" @click="setCollect" :class="{ 'active' : blog.userCollect }"><i
-              class="el-icon-star-off"></i> {{ blog.collectCount }}</span>
+          <span style="margin-right: 20px; cursor: pointer;" @click="setLikes" :class="{ 'active' : blog.userLike }"><el-icon><Star /></el-icon> {{ blog.likesCount }}</span>
+          <span style=" cursor: pointer" @click="setCollect" :class="{ 'active' : blog.userCollect }"><el-icon><CollectionTag /></el-icon> {{ blog.collectCount }}</span>
           <span style="margin-left: 40px; font-size: 14px; cursor: pointer; color: #999" @click="openReport">举报</span>
         </div>
         <!--  评论  -->
@@ -36,7 +34,7 @@
         <div class="card" style="margin-bottom: 10px">
           <div style="display: flex; align-items: center; grid-gap: 10px; margin-bottom: 10px">
             <a :href="'/front/user?userId=' + blog.userId" style="display:block; border-radius: 50%">
-              <img :src="blog.user?.avatar" alt="" style="width: 50px; height: 50px; border-radius: 50%">
+              <img :src="blog.user?.avatar || defaultAvatar" alt="" style="width: 50px; height: 50px; border-radius: 50%">
             </a>
             <div style="flex: 1;">
               <a :href="'/front/user?userId=' + blog.userId" style="color: #333">
@@ -61,7 +59,7 @@
             </div>
           </div>
           <div style="text-align: center; margin-top: 10px">
-            <el-button v-if="blog.user && blog.user.id !== user.id" :type="following ? 'info' : 'primary'" size="mini"
+            <el-button v-if="blog.user && blog.user.id !== user.id" :type="following ? 'info' : 'primary'" size="small"
                        plain @click="toggleFollow">{{ following ? '已关注' : '+ 关注' }}
             </el-button>
           </div>
@@ -100,19 +98,21 @@
 
     </div>
 
-    <el-dialog title="举报内容" :visible.sync="reportVisible" width="420px" :close-on-click-modal="false">
+    <el-dialog title="举报内容" v-model="reportVisible" width="420px" :close-on-click-modal="false">
       <el-radio-group v-model="reportReason" style="margin-bottom: 12px; display: flex; flex-wrap: wrap">
-        <el-radio label="垃圾广告" style="margin: 0 12px 6px 0"></el-radio>
-        <el-radio label="违法违规" style="margin: 0 12px 6px 0"></el-radio>
-        <el-radio label="色情低俗" style="margin: 0 12px 6px 0"></el-radio>
-        <el-radio label="侵权抄袭" style="margin: 0 12px 6px 0"></el-radio>
-        <el-radio label="其他" style="margin: 0 12px 6px 0"></el-radio>
+        <el-radio value="垃圾广告" style="margin: 0 12px 6px 0">垃圾广告</el-radio>
+        <el-radio value="违法违规" style="margin: 0 12px 6px 0">违法违规</el-radio>
+        <el-radio value="色情低俗" style="margin: 0 12px 6px 0">色情低俗</el-radio>
+        <el-radio value="侵权抄袭" style="margin: 0 12px 6px 0">侵权抄袭</el-radio>
+        <el-radio value="其他" style="margin: 0 12px 6px 0">其他</el-radio>
       </el-radio-group>
       <el-input type="textarea" :rows="3" v-model="reportDetail" placeholder="补充说明（选填）"></el-input>
-      <div slot="footer">
-        <el-button @click="reportVisible = false">取 消</el-button>
-        <el-button type="primary" @click="submitReport">提交举报</el-button>
-      </div>
+      <template #footer>
+        <div>
+          <el-button @click="reportVisible = false">取 消</el-button>
+          <el-button type="primary" @click="submitReport">提交举报</el-button>
+        </div>
+      </template>
     </el-dialog>
 
     <Footer/>
@@ -123,6 +123,9 @@
 
 import Footer from "@/components/Footer";
 import Comment from "@/components/Comment";
+import defaultAvatar from '@/assets/imgs/default-avatar.svg'
+import { parseTags } from '@/utils/format'
+import hljs from 'highlight.js'
 
 
 export default {
@@ -144,7 +147,8 @@ export default {
       following: false,
       reportVisible: false,
       reportReason: '',
-      reportDetail: ''
+      reportDetail: '',
+      defaultAvatar
     }
   },
   created() {
@@ -219,7 +223,10 @@ export default {
       this.$request.get('/blog/selectById/' + this.blogId).then(res => {
         this.blog = res.data || {}
 
-        this.tagsArr = JSON.parse(this.blog.tags || '[]')
+        this.tagsArr = parseTags(this.blog.tags)
+        this.$nextTick(() => {
+          this.highlightCode()
+        })
 
         if (this.user.id && this.blog.user && this.blog.user.id && this.blog.user.id !== this.user.id) {
           this.$request.get('/follow/isFollowing', {params: {followId: this.blog.user.id}}).then(r => {
@@ -230,6 +237,17 @@ export default {
 
       this.$request.get('/blog/selectRecommend/' + this.blogId).then(res => {
         this.recommendList = res.data || []
+      })
+    },
+    highlightCode() {
+      const blocks = this.$el.querySelectorAll('.w-e-text pre code')
+      blocks.forEach(block => {
+        if (block.dataset.highlighted) return
+        try {
+          hljs.highlightElement(block)
+        } catch (e) {
+          // 代码高亮失败不影响正文展示
+        }
       })
     }
   }
@@ -251,8 +269,6 @@ blockquote {
 /* code 样式 */
 code {
   display: inline-block;
-  *display: inline;
-  *zoom: 1;
   background-color: #f1f1f1;
   border-radius: 3px;
   padding: 3px 5px;

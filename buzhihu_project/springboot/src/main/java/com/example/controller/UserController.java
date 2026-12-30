@@ -11,7 +11,7 @@ import com.example.utils.TokenUtils;
 import com.github.pagehelper.PageInfo;
 import org.springframework.web.bind.annotation.*;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.util.List;
 
 @RestController
@@ -23,8 +23,7 @@ public class UserController {
 
     @PostMapping("/add")
     public Result add(@RequestBody User user) {
-        userService.add(user);
-        return Result.success();
+        return Result.success(userService.add(user).getId());
     }
 
     //删除
@@ -83,7 +82,17 @@ public class UserController {
      */
     @GetMapping("/selectById/{id}")
     public Result selectById(@PathVariable Integer id) {
+        Account current = TokenUtils.getCurrentUser();
+        if (current.getId() == null) {
+            throw new com.example.exception.CustomException(ResultCodeEnum.USER_NOT_LOGIN);
+        }
+        if (!RoleEnum.ADMIN.name().equals(current.getRole()) && !id.equals(current.getId())) {
+            throw new com.example.exception.CustomException(ResultCodeEnum.NO_AUTH);
+        }
         User user = userService.selectById(id);
+        if (user == null) {
+            throw new com.example.exception.CustomException(ResultCodeEnum.NOT_FOUND.code, "用户不存在");
+        }
         return Result.success(user);
     }
 

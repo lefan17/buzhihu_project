@@ -1,10 +1,12 @@
 package com.example.service;
 
+import com.example.utils.PageUtils;
+
 import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.util.ObjectUtil;
-import com.example.common.Constants;
 import com.example.common.enums.ResultCodeEnum;
 import com.example.common.enums.RoleEnum;
+import com.example.dto.RegisterDTO;
 import com.example.entity.*;
 import com.example.exception.CustomException;
 import com.example.mapper.ActivityMapper;
@@ -22,10 +24,11 @@ import com.example.utils.TokenUtils;
 import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
 import org.springframework.beans.BeanUtils;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,15 +69,17 @@ public class UserService {
     @Resource
     private ActivityService activityService;
 
-    public void add(User user) {
+    public User add(User user) {
+        if (user.getUsername() == null || !user.getUsername().matches("^[A-Za-z0-9_]{3,20}$")) {
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "用户名须为3-20位字母、数字或下划线");
+        }
+        if (!PasswordUtils.isStrong(user.getPassword())) {
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "密码须为8-32位且同时包含字母和数字");
+        }
         //判断用户账号是否为空
         User dbUser = userMapper.selectByUsername(user.getUsername());
         if (dbUser != null) {
             throw new CustomException(ResultCodeEnum.USER_EXIST_ERROR);
-        }
-        //判断密码是否为空
-        if (ObjectUtil.isEmpty(user.getPassword())) {
-            user.setPassword(Constants.USER_DEFAULT_PASSWORD);
         }
         //密码 BCrypt 加盐哈希存储
         user.setPassword(PasswordUtils.encode(user.getPassword()));
@@ -86,7 +91,13 @@ public class UserService {
         user.setRole(RoleEnum.USER.name());
         user.setStatus("0");
         user.setCreateTime(DateUtil.today());
-        userMapper.insert(user);
+        user.setTokenVersion(0);
+        try {
+            userMapper.insert(user);
+        } catch (DuplicateKeyException e) {
+            throw new CustomException(ResultCodeEnum.USER_EXIST_ERROR);
+        }
+        return user;
     }
 
     /**
@@ -202,7 +213,7 @@ public class UserService {
     }
 
     public PageInfo<User> selectPage(User user, Integer pageNum, Integer pageSize) {
-        PageHelper.startPage(pageNum, pageSize);
+        PageUtils.startPage(pageNum, pageSize);
         List<User> list = userMapper.selectAll(user);
         return PageInfo.of(list);
     }
@@ -226,7 +237,7 @@ public class UserService {
         }
         // 生成token（使用独立密钥，不再以密码哈希作为签名密钥）
         String tokenData = dbUser.getId() + "-" + RoleEnum.USER.name();
-        String token = TokenUtils.createToken(tokenData);
+        String token = TokenUtils.createToken(tokenData, dbUser.getTokenVersion());
         dbUser.setToken(token);
         return dbUser;
     }
@@ -234,10 +245,11 @@ public class UserService {
     /**
      * 注册
      */
-    public void register(Account account) {
+    public User register(RegisterDTO dto) {
         User user = new User();
-        BeanUtils.copyProperties(account, user);
-        add(user);
+        user.setUsername(dto.getUsername());
+        user.setPassword(dto.getPassword());
+        return add(user);
     }
 
     /**
@@ -252,7 +264,12 @@ public class UserService {
         if (!PasswordUtils.matches(account.getPassword(), dbUser.getPassword())) {
             throw new CustomException(ResultCodeEnum.PARAM_PASSWORD_ERROR);
         }
-        dbUser.setPassword(PasswordUtils.encode(account.getNewPassword()));
-        this.updateById(dbUser);
+        if (!PasswordUtils.isStrong(account.getNewPassword())) {
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "新密码须为8-32位且同时包含字母和数字");
+        }
+        String encoded = PasswordUtils.encode(account.getNewPassword());
+        userMapper.updatePasswordAndIncrementTokenVersion(dbUser.getId(), encoded);
+        dbUser.setPassword(encoded);
+        dbUser.setTokenVersion((dbUser.getTokenVersion() == null ? 0 : dbUser.getTokenVersion()) + 1);
     }
 }

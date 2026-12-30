@@ -1,5 +1,7 @@
 package com.example.service;
 
+import com.example.utils.PageUtils;
+
 import cn.hutool.core.date.DateUtil;
 import com.example.entity.Account;
 import com.example.entity.Notice;
@@ -7,7 +9,7 @@ import com.example.mapper.NoticeMapper;
 import com.example.utils.TokenUtils;
 import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
 import java.util.List;
 
@@ -71,7 +73,7 @@ public class NoticeService {
      * 分页查询
      */
     public PageInfo<Notice> selectPage(Notice notice, Integer pageNum, Integer pageSize) {
-        PageHelper.startPage(pageNum, pageSize);
+        PageUtils.startPage(pageNum, pageSize);
         List<Notice> list = noticeMapper.selectAll(notice);
         return PageInfo.of(list);
     }

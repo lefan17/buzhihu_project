@@ -1,5 +1,7 @@
 package com.example.service;
 
+import com.example.utils.PageUtils;
+
 import cn.hutool.core.date.DateUtil;
 import com.example.common.enums.ResultCodeEnum;
 import com.example.entity.*;
@@ -11,7 +13,7 @@ import com.github.pagehelper.PageInfo;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.util.List;
 
 /**
@@ -69,7 +71,7 @@ public class ReportService {
      * 分页查询（后台）
      */
     public PageInfo<Report> selectPage(Report report, Integer pageNum, Integer pageSize) {
-        PageHelper.startPage(pageNum, pageSize);
+        PageUtils.startPage(pageNum, pageSize);
         List<Report> list = reportMapper.selectAll(report);
         return PageInfo.of(list);
     }
@@ -78,7 +80,7 @@ public class ReportService {
      * 我的举报（当前登录用户）
      */
     public PageInfo<Report> myReports(Integer userId, Integer pageNum, Integer pageSize) {
-        PageHelper.startPage(pageNum, pageSize);
+        PageUtils.startPage(pageNum, pageSize);
         List<Report> list = reportMapper.selectByUserId(userId);
         return PageInfo.of(list);
     }

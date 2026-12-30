@@ -5,6 +5,7 @@ import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTVerifier;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.exceptions.JWTVerificationException;
+import com.auth0.jwt.interfaces.DecodedJWT;
 import com.example.common.Constants;
 import com.example.common.config.JwtProperties;
 import com.example.common.enums.ResultCodeEnum;
@@ -17,8 +18,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-import javax.annotation.Resource;
-import javax.servlet.http.HttpServletRequest;
+import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * 认证工具：用于未被 JwtInterceptor 覆盖的路径（如 /files/**）自行校验 token。
@@ -50,9 +51,10 @@ public class AuthUtils {
             throw new CustomException(ResultCodeEnum.TOKEN_INVALID_ERROR);
         }
         // 1. 验签（必须，不能只 decode）
+        DecodedJWT jwt;
         try {
             JWTVerifier verifier = JWT.require(Algorithm.HMAC256(jwtProperties.getSecret())).build();
-            verifier.verify(token);
+            jwt = verifier.verify(token);
         } catch (JWTVerificationException e) {
             throw new CustomException(ResultCodeEnum.TOKEN_CHECK_ERROR);
         }
@@ -60,7 +62,7 @@ public class AuthUtils {
         Account account;
         String role;
         try {
-            String userRole = JWT.decode(token).getAudience().get(0);
+            String userRole = jwt.getAudience().get(0);
             String userId = userRole.split("-")[0];
             role = userRole.split("-")[1];
             if (RoleEnum.ADMIN.name().equals(role)) {
@@ -79,6 +81,11 @@ public class AuthUtils {
         }
         if ("1".equals(account.getStatus())) {
             throw new CustomException(ResultCodeEnum.USER_BANNED);
+        }
+        Integer claimVersion = jwt.getClaim("tv").asInt();
+        int currentVersion = account.getTokenVersion() == null ? 0 : account.getTokenVersion();
+        if (claimVersion == null || claimVersion != currentVersion) {
+            throw new CustomException(ResultCodeEnum.TOKEN_CHECK_ERROR);
         }
         return account;
     }

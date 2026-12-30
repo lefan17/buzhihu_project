@@ -1,5 +1,7 @@
 package com.example.service;
 
+import com.example.utils.PageUtils;
+
 import cn.hutool.core.date.DateUtil;
 import com.example.common.enums.ResultCodeEnum;
 import com.example.common.enums.RoleEnum;
@@ -16,7 +18,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.util.Date;
 import java.util.List;
 
@@ -92,7 +94,7 @@ public class ActivitySignService {
     }
 
     public PageInfo<ActivitySign> selectPage(ActivitySign activitySign, Integer pageNum, Integer pageSize) {
-        PageHelper.startPage(pageNum, pageSize);
+        PageUtils.startPage(pageNum, pageSize);
         List<ActivitySign> list = activitySignMapper.selectAll(activitySign);
         return PageInfo.of(list);
     }

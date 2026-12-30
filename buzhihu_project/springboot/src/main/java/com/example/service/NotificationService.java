@@ -1,5 +1,7 @@
 package com.example.service;
 
+import com.example.utils.PageUtils;
+
 import cn.hutool.core.date.DateUtil;
 import com.example.entity.*;
 import com.example.mapper.*;
@@ -8,7 +10,7 @@ import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
 import org.springframework.stereotype.Service;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.util.List;
 
 /**
@@ -195,7 +197,7 @@ public class NotificationService {
     public PageInfo<Notification> selectPage(Notification notification, Integer pageNum, Integer pageSize) {
         Account currentUser = TokenUtils.getCurrentUser();
         notification.setUserId(currentUser.getId());
-        PageHelper.startPage(pageNum, pageSize);
+        PageUtils.startPage(pageNum, pageSize);
         List<Notification> list = notificationMapper.selectAll(notification.getUserId());
         return PageInfo.of(list);
     }
