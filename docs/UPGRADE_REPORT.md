@@ -54,6 +54,25 @@
 - `README.md` 重写（运行/构建/测试/Docker/环境变量/目录结构）；`docs/DEPLOY.md`（21.7 KB：本地、Docker、反向代理、环境变量、Flyway、排障、上线检查）
 - `.gitignore` 追加 `_audit/`、`_m2repo/`、`dist/`、`*.bak-*`、`deploy/.env` 等
 
+### 3.4 功能模块盘点与合理性评估
+
+**功能闭环**：内容创作（博客/分类/标签/封面/搜索）→ 互动（评论与回复、点赞、收藏、关注、动态）→ 运营（活动发布/报名/名额/公告/通知）→ 治理（举报与后台处理、管理员管理）→ 后台看板（用户/博客/活动/评论/报名/点赞/收藏/举报统计、近 7 日新增、分类文章数）。16 个 Controller、13 张业务表、14 个实体/VO；前台 10 个页面 + 后台 12 个页面 + 公共组件（Comment/ActivityList/Footer 等）。
+
+| 模块 | 后端 | 前台/后台 | 合理性评价 |
+|---|---|---|---|
+| 账号与鉴权 | `UserController`、`AdminController`、`WebController`（登录/注册/改密/资料） | `/login`、`/front/person`、后台 `AdminPerson`/`Password` | 完整；原实现存在默认口令、MD5 无盐、JWT 不验角色、改密不失效旧 token、`/user/selectById` 越权 → 本次修复 |
+| 博客 | `BlogController`（增删改查/我的/用户/点赞/收藏/关注流/置顶/推荐/详情；搜索走列表接口） | `Home`、`BlogDetail`、`NewBlog`、`Person`、`User`、`Search` | 完整；原实现存在 Mass Assignment（readCount/userId/date）、上传任意文件、详情富文本 XSS → 本次修复 |
+| 分类/标签 | `CategoryController` + 文章标签字段 | 后台 `Category`、前台筛选 | 完整；分类为后台维护 + 前台筛选，标签为逗号串，满足课设规模；若生产化可拆标签表 |
+| 评论/回复 | `CommentController`（增删改查/按用户/分页/计数，树形 rootId/fid） | `Comment.vue` 富文本 + 列表 | 完整；原 rootId 由客户端传入可越权串联 → 本次改服务端推导并校验目标 |
+| 点赞/收藏/关注 | `LikesController`、`CollectController`、`FollowController`、`NotificationController` | 详情页操作、`Follow`、`Person` 标签页 | 完整；关注动态/通知已有接口；未见严重缺陷 |
+| 活动 | `ActivityController`、`ActivitySignController` | `Activity`、`ActivityDetail`、`Person` 我报名的活动 | 完整（报名/取消/名额/起止时间/状态）；原实现无名额与时间校验 → 本次补齐（满员 5008、取消回补） |
+| 公告 | `NoticeController` | 前台顶部公告、后台 `Notice` | 完整 |
+| 举报治理 | `ReportController` | `MyReports`、后台 `Report` | 原实现可无限重复举报 → 本次加去重 |
+| 文件 | `FileController`（上传/下载/静态 `/files/**`） | 头像/封面/富文本图片 | 原实现任意文件类型可上传 → 本次白名单 + 魔数 + 大小限制；仍为本地磁盘存储 |
+| 后台看板 | `DashboardController` | 后台 `Home` | 完整（8 项计数 + 近 7 日新增 + 分类文章数） |
+
+**仍属课设级/未纳入本次改造的局限（不影响上线，供后续迭代）**：角色仅 ADMIN/USER 两级，无找回密码/邮件验证；无 Elasticsearch 全文检索；单机本地文件存储与进程内登录限流；管理端 admin 头像占位显示「加载失败」；前端富文本 E2E 仅到渲染层。整体评价：**功能完整、结构合理、代码分层清晰（controller/service/mapper/entity），适合作为课设闭环交付；生产化短板集中在安全、配置、部署与依赖版本，本次已补齐。**
+
 ## 4. 验证证据
 
 | 验证项 | 方式 | 结果 | 证据位置 |
