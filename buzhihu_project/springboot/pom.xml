@@ -95,6 +95,11 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <!-- mvn spring-boot:run 以工程根（buzhihu_project/，含 files/ 种子演示图）为工作目录，
+                         与 FileController 默认的 user.dir/files 及 README 启动方式保持一致 -->
+                    <workingDirectory>${project.basedir}/..</workingDirectory>
+                </configuration>
             </plugin>
         </plugins>
     </build>

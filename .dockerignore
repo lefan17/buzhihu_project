@@ -34,7 +34,12 @@ font_4875418_ky40si5tfxd
 **/build
 
 # ---------- 运行时上传目录（后端镜像通过 uploads 卷挂载 /app/files） ----------
-**/files
+# 排除本地上传文件，仅放行 manager.sql 种子直接引用的两张演示图（打进镜像 /app/files）
+files
+buzhihu_project/springboot/files
+buzhihu_project/files/*
+!buzhihu_project/files/1697438073596-avatar.png
+!buzhihu_project/files/1744708788527-bingyin.jpg
 
 # ---------- 密钥文件（不要打进镜像层） ----------
 .env

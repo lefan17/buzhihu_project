@@ -34,8 +34,10 @@ import java.util.UUID;
 @RequestMapping("/files")
 public class FileController {
 
-    // 文件上传存储路径
-    private static final String filePath = System.getProperty("user.dir") + "/files/";
+    // 文件上传存储路径（由 application.yml 的 app.upload-dir / 环境变量 UPLOAD_DIR 配置；
+    // 未配置时回退为后端工作目录下的 files/）
+    @Value("${app.upload-dir:}")
+    private String uploadDirConfig;
 
     // 仅允许图片，扩展名与魔数必须同时匹配。
     private static final List<String> ALLOWED_EXT = Arrays.asList(
@@ -49,6 +51,17 @@ public class FileController {
 
     @Value("${public-base-url:}")
     private String publicBaseUrl;
+
+    /**
+     * 解析上传/读取目录：优先 app.upload-dir（UPLOAD_DIR），未配置时回退为工作目录下的 files/。
+     * 以「/」结尾，便于后续与文件名直接拼接。
+     */
+    private String uploadDir() {
+        String dir = (uploadDirConfig == null || uploadDirConfig.trim().isEmpty())
+                ? System.getProperty("user.dir") + "/files/"
+                : uploadDirConfig.trim();
+        return (dir.endsWith("/") || dir.endsWith("\\")) ? dir : dir + "/";
+    }
 
     /**
      * 生成文件访问地址：配置了 public-base-url 用它做前缀，否则返回相对路径 /files/xxx（前端按当前域名解析）。
@@ -136,7 +149,7 @@ public class FileController {
         if (StrUtil.isEmpty(flag)) {
             throw new CustomException(ResultCodeEnum.PARAM_ERROR);
         }
-        File base = new File(filePath);
+        File base = new File(uploadDir());
         File target = new File(base, flag);
         try {
             if (!target.getCanonicalPath().startsWith(base.getCanonicalPath() + File.separator)) {
@@ -183,11 +196,12 @@ public class FileController {
             ThreadUtil.sleep(1L);
         }
         try {
-            if (!FileUtil.isDirectory(filePath)) {
-                FileUtil.mkdir(filePath);
+            String dir = uploadDir();
+            if (!FileUtil.isDirectory(dir)) {
+                FileUtil.mkdir(dir);
             }
             // 存储形式：随机 UUID + 扩展名，不使用原始文件名
-            FileUtil.writeBytes(file.getBytes(), filePath + fileName);
+            FileUtil.writeBytes(file.getBytes(), dir + fileName);
         } catch (Exception e) {
             throw new CustomException(ResultCodeEnum.FILE_UPLOAD_ERROR);
         }
@@ -210,10 +224,11 @@ public class FileController {
             ThreadUtil.sleep(1L);
         }
         try {
-            if (!FileUtil.isDirectory(filePath)) {
-                FileUtil.mkdir(filePath);
+            String dir = uploadDir();
+            if (!FileUtil.isDirectory(dir)) {
+                FileUtil.mkdir(dir);
             }
-            FileUtil.writeBytes(file.getBytes(), filePath + fileName);
+            FileUtil.writeBytes(file.getBytes(), dir + fileName);
         } catch (Exception e) {
             return Dict.create().set("errno", 1).set("message", "文件上传失败");
         }

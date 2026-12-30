@@ -47,6 +47,9 @@ jwt:
 app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:*}
+  # 上传/读取目录（FileController）：默认 后端工作目录/files；可用环境变量 UPLOAD_DIR 覆盖
+  # （Docker 镜像内为 /app/files，见 deploy/backend.Dockerfile 与 deploy/docker-compose.yml）
+  upload-dir: ${UPLOAD_DIR:${user.dir}/files/}
 
 management:
   endpoints:

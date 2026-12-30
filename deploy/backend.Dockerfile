@@ -18,8 +18,11 @@ WORKDIR /build
 # 产物名以 pom 的 finalName 为准，这里用通配查找，不写死版本号
 COPY buzhihu_project/springboot/pom.xml ./
 COPY buzhihu_project/springboot/src ./src
-RUN set -eux; \
-    mvn -B -DskipTests package; \
+# Maven 设置：只把 central 镜像到阿里云公共仓库（与本地 ~/.m2/settings.xml 一致，避免直连中央仓库握手失败）
+COPY deploy/maven-settings.xml ./maven-settings.xml
+# 依赖缓存挂载：/root/.m2/repository 跨构建复用（不写入镜像层），改代码后重建不再重新下载依赖
+RUN --mount=type=cache,target=/root/.m2/repository set -eux; \
+    mvn -B -s maven-settings.xml -DskipTests package; \
     JAR="$(find target -maxdepth 1 -type f -name '*.jar' | head -n 1)"; \
     test -n "$JAR"; \
     cp "$JAR" /build/app.jar; \
@@ -30,7 +33,8 @@ FROM eclipse-temurin:17-jre
 
 ENV TZ=Asia/Shanghai \
     LANG=C.UTF-8 \
-    JAVA_OPTS="-Xms256m -Xmx512m"
+    JAVA_OPTS="-Xms256m -Xmx512m" \
+    UPLOAD_DIR=/app/files
 
 # 基础镜像（Ubuntu 系 temurin）自带 useradd/groupadd、bash 与 tzdata，本阶段不调用 apt-get
 # （2026-12-30 本机构建时 security.ubuntu.com 返回 502 Bad Gateway，依赖 apt 会阻塞镜像构建）。
@@ -46,6 +50,10 @@ RUN groupadd --system appuser \
 WORKDIR /app
 
 COPY --from=build --chown=appuser:appuser /build/app.jar /app/app.jar
+
+# 种子演示素材（manager.sql 直接引用的头像与封面）预置进镜像 /app/files：
+# compose 首次创建空命名卷 uploads 时 Docker 会把镜像该目录内容复制进卷，新环境的种子头像/封面不再 404。
+COPY --chown=appuser:appuser buzhihu_project/files/1697438073596-avatar.png buzhihu_project/files/1744708788527-bingyin.jpg /app/files/
 
 USER appuser
 

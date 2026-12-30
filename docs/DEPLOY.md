@@ -24,12 +24,13 @@ mysql 容器（mysql:8.4）  ◄─ 数据卷 buzhihu_mysql_data；首次初始�
 
 | 文件 | 作用 |
 |---|---|
-| `deploy/backend.Dockerfile` | 多阶段：`maven:3.9-eclipse-temurin-17` 构建 fat jar → `eclipse-temurin:17-jre` 运行；非 root；`JAVA_OPTS` 可注入；运行阶段不调用 `apt-get`（无 curl 安装），健康检查用基础镜像自带 `bash` 的 `/dev/tcp` 内建探测 |
+| `deploy/backend.Dockerfile` | 多阶段：`maven:3.9-eclipse-temurin-17` 构建 fat jar → `eclipse-temurin:17-jre` 运行；构建阶段 `COPY deploy/maven-settings.xml` 并 `mvn -B -s maven-settings.xml -DskipTests package`，`RUN --mount=type=cache,target=/root/.m2/repository` 复用依赖缓存（构建机需 BuildKit，Docker Desktop/23+ 默认开启）；非 root；`JAVA_OPTS` 可注入；`UPLOAD_DIR=/app/files`；运行阶段不调用 `apt-get`（无 curl 安装），健康检查用基础镜像自带 `bash` 的 `/dev/tcp` 内建探测；把 `buzhihu_project/files/` 的 2 张种子演示图 COPY 进 `/app/files`（空命名卷首次创建时由 Docker 复制进卷） |
+| `deploy/maven-settings.xml` | 构建期 Maven 设置：只把 `central` 镜像到 `https://maven.aliyun.com/repository/public`（本机实测直连 Maven Central 下载 `logback-classic:1.5.34` 曾握手失败）。不使用阿里云的机器：删除本文件，并去掉 `backend.Dockerfile` 中的 `-s maven-settings.xml`（或改为自建 mirror/代理） |
 | `deploy/frontend.Dockerfile` | 多阶段：`node:20-alpine` 执行 `npm ci` + `npm run build` → `nginx:1.27-alpine` 托管 `dist/` 与反代配置 |
 | `deploy/nginx.conf` | SPA history 路由、API 前缀分流、`/login`/`/register` 按方法分流、缓存、gzip、安全头 |
 | `deploy/docker-compose.yml` | `mysql` + `backend` + `frontend` 三服务编排（Compose v2，无 `version` 字段） |
 | `deploy/.env.example` | 环境变量模板（占位值，不含真实密钥） |
-| `.dockerignore` | 构建上下文排除 `node_modules`、`dist`、`target`、`files`、`_audit`、`_m2repo`、`.git` 等 |
+| `.dockerignore` | 构建上下文排除 `node_modules`、`dist`、`target`、本地上传的 `files`、`_audit`、`_m2repo`、`.git` 等，仅放行 `buzhihu_project/files/` 下的 2 张种子演示图（`1697438073596-avatar.png`、`1744708788527-bingyin.jpg`） |
 | `.github/workflows/ci.yml` | GitHub Actions：后端 `mvn package` + 前端 `npm ci && npm run build` |
 
 **构建上下文约定**：两个 Dockerfile 都假设构建上下文是**仓库根**（`COPY buzhihu_project/...` 与 `COPY deploy/nginx.conf`）。在 `deploy/` 目录下手工构建时用 `-f backend.Dockerfile ... ..`。Compose 中已写 `context: ..`。
@@ -45,6 +46,7 @@ mysql 容器（mysql:8.4）  ◄─ 数据卷 buzhihu_mysql_data；首次初始�
 | `JWT_SECRET` | backend | 至少 32 字节随机串；`openssl rand -base64 48` 生成 | dev 有开发默认串；**prod 必填，过短拒绝启动** |
 | `CORS_ALLOWED_ORIGINS` | backend | 允许跨域的前端来源（逗号分隔，支持通配模式） | dev `*`；Compose 未设置时回退 `http://localhost:${PUBLIC_PORT:-8080}`；**prod 请设为实际对外地址** |
 | `PUBLIC_BASE_URL` | backend | 文件/资源对外访问基址；留空返回相对路径 `/files/xxx` | 空 |
+| `UPLOAD_DIR` | backend | 上传/读取目录（`app.upload-dir`）；镜像内为 `/app/files`，compose 挂 `uploads` 卷 | 本地默认 工作目录/files（`mvn spring-boot:run` 固定在工程根运行）；镜像 `/app/files` |
 | `PUBLIC_PORT` | Compose | 宿主机发布端口 → frontend:80 | `8080` |
 | `JAVA_OPTS` | Compose / backend 镜像 | JVM 参数 | `-Xms256m -Xmx512m` |
 
@@ -229,8 +231,8 @@ docker run --rm -v buzhihu_uploads:/data -v "$PWD/backup":/backup alpine tar xzf
 | 接口返回 405 | `/login`、`/register` 仅 POST 走后端，`/updatePassword` 仅 PUT；检查请求方法与 Nginx 配置是否被改动 |
 | 登录成功后刷新丢失登录态 | 检查浏览器 cookie/localStorage、是否跨域访问（应通过同一域名 + Nginx 同源）；`CORS_ALLOWED_ORIGINS` 与实际访问源不一致 |
 | `npm ci` 报 lockfile 不同步 | `package.json` 与 `package-lock.json` 不一致；在 `buzhihu_project/vue` 下重新 `npm install` 生成锁文件后再构建 |
-| 镜像构建时 `mvn` 很慢或依赖下载失败 | 构建阶段需要访问 Maven 仓库；可在 Docker 构建环境配置镜像源/代理后重试 |
-| 页面图片不显示 | `uploads` 卷未挂载或为空的首次启动；`/files/xxx` 是否命中 `location /files/` 反代；`PUBLIC_BASE_URL` 设置是否与访问地址一致 |
+| 镜像构建时 `mvn` 很慢或依赖下载失败 | 构建阶段需要访问 Maven 仓库；默认已通过 `deploy/maven-settings.xml` 把 `central` 镜像到阿里云公共仓库并挂载 BuildKit 依赖缓存。若网络无法访问阿里云，可修改/删除该文件的 mirror（同时调整 `backend.Dockerfile` 的 `-s` 参数）或为构建环境配置代理；改代码后重建依赖缓存仍保留在 BuildKit cache 中 |
+| 页面图片不显示 | `uploads` 卷未挂载或为空的首次启动；`/files/xxx` 是否命中 `location /files/` 反代；`PUBLIC_BASE_URL` 设置是否与访问地址一致；种子演示图（`1697438073596-avatar.png`、`1744708788527-bingyin.jpg`）已预置进 backend 镜像 `/app/files`，compose 首次创建空卷会复制，非 compose 部署请自行把 `buzhihu_project/files/` 下这两张图放到 `UPLOAD_DIR` 或直接设置 `UPLOAD_DIR` 指向该目录 |
 
 ## 11. 安全上线检查清单
 

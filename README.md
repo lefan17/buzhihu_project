@@ -121,7 +121,8 @@ cd buzhihu_project/springboot
 mvn spring-boot:run
 ```
 
-> 需要 JDK 17（`java -version`、`JAVA_HOME` 指向 17）与 Maven 3.9+。也可以先 `mvn -B -DskipTests package`，再 `java -jar target/*.jar`（最终 jar 名以 `pom.xml` 的 `finalName` 为准，故用通配）。
+> - 需要 JDK 17（`java -version`、`JAVA_HOME` 指向 17）与 Maven 3.9+。也可以先 `mvn -B -DskipTests package`，再从工程根（`buzhihu_project/`，含 `files/` 的那层）启动：`java -jar springboot/target/*.jar`（最终 jar 名以 `pom.xml` 的 `finalName` 为准，故用通配）。
+> - **上传/读取目录**：默认是「后端工作目录/files」，可用 `UPLOAD_DIR`（对应 `app.upload-dir`）覆盖。`mvn spring-boot:run` 已由 `pom.xml` 的 `spring-boot-maven-plugin` 固定以工程根为工作目录，因此 `manager.sql` 种子引用的 `/files/1697438073596-avatar.png`、`/files/1744708788527-bingyin.jpg`（在 `buzhihu_project/files/`）可直接访问，新上传的图片也落在该目录；若从其它目录直接 `java -jar` 启动，请把 `UPLOAD_DIR` 指向 `buzhihu_project/files` 或先切到工程根。
 
 **3. 启动前端**（端口 8080，浏览器访问 <http://localhost:8080>）
 
@@ -159,6 +160,7 @@ npm run dev
 | `JWT_SECRET` | JWT 签名密钥 | dev 内置开发用默认串 | **必填**，≥ 32 字节随机串（`openssl rand -base64 48`），过短拒绝启动 |
 | `CORS_ALLOWED_ORIGINS` | 允许跨域的前端来源（逗号分隔） | `*` | 填写实际对外地址（如 `https://your-domain.example`） |
 | `PUBLIC_BASE_URL` | 文件/资源对外访问基址（可选） | 空 | 留空返回相对路径 `/files/xxx`（同域反代部署推荐留空）；独立域名/对象存储时填写 |
+| `UPLOAD_DIR` | 后端上传/读取目录（`app.upload-dir`） | 工作目录下的 `files/` | 镜像内固定 `/app/files`（compose 挂命名卷 `buzhihu_uploads`，空卷首次创建会复制镜像里预置的种子演示图） |
 | `PUBLIC_PORT` | 仅 Docker Compose：前端宿主机端口 → 容器 80 | — | 默认 `8080` |
 | `JAVA_OPTS` | 仅 Docker Compose：后端 JVM 参数 | — | 默认 `-Xms256m -Xmx512m` |
 
