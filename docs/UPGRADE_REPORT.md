@@ -1,6 +1,6 @@
 # 「不止乎」项目升级与验收报告
 
-> 日期：2026-12-30　分支：`upgrade/prod-hardening`　提交：`98e2f2e`
+> 日期：2026-12-30　分支：`upgrade/prod-hardening`　代码提交：`98e2f2e`（升级主体；本报告为后续 docs 提交，以 HEAD 为准）
 > 交付形态：代码 + 部署配置 + 测试证据 + 本报告（本地提交，未推送 GitHub）
 
 ## 1. 结论（TL;DR）
@@ -88,7 +88,7 @@
 
 **测试账号（仅测试库种子数据）**：admin/admin（ADMIN）、zhangsan/123456、lisi/123456（USER，`manager.sql` 种子）。**上传文件落在后端工作目录下的 `files/`**（`FileController` 中 `System.getProperty("user.dir") + "/files/"`；Docker 内为 `/app/files`，compose 用命名卷 `uploads` 挂载；无 `UPLOAD_DIR` 环境变量）。
 
-**关于「后端 80/80 用到旧种子账号」**：`manager.sql` 的种子口令为**历史 MD5 密文**（如 admin 的 `21232f297a57a5a743894a0e4a801fc3`）；`PasswordUtils` 兼容校验，登录成功后自动回写为 BCrypt（`UserService`/`AdminService` 登录路径），并同步递增 `token_version`。
+**关于「后端 80/80 用到旧种子账号」**：`manager.sql` 的种子口令为**历史 MD5 密文**（如 admin 的 `21232f297a57a5a743894a0e4a801fc3`）；`PasswordUtils` 兼容校验，登录成功后自动回写为 BCrypt（`UserService`/`AdminService` 登录路径，`updateById` 仅回写密文，不改 `token_version`；`token_version` 只在改密路径由 `updatePasswordAndIncrementTokenVersion` 递增）。
 
 ## 5. 上线前注意事项（必须看）
 
@@ -101,7 +101,7 @@
 7. **轻微外观问题**：管理端「管理员信息」页头像显示「加载失败」——`manager.sql` 种子 `admin.avatar` 指向 `/files/1697438073596-avatar.png`，该文件不在仓库/上传目录（本地 `files/` 仅有 E2E 上传产生的文件），属种子数据缺素材，不影响功能，未在本次修复。
 8. **未做点击级 E2E** 的功能：发帖/编辑（wangEditor 富文本保存）、评论发表、活动报名、举报提交、文件上传——这些在 API 层有 80/80+69/69 覆盖，但未用无头浏览器点完；建议上线前在真浏览器手工走一遍。
 9. **dist 不入库**：`vue/dist` 在 .gitignore，部署时由 `npm run build` 或 Docker 多阶段构建生成。
-10. **代码仅本地提交**：分支 `upgrade/prod-hardening` 提交 `98e2f2e`，未推送到 `origin`（https://github.com/lefan17/buzhihu_project.git）；推送需用户确认。
+10. **代码仅本地提交**：分支 `upgrade/prod-hardening`，代码提交 `98e2f2e`（另有后续 docs 提交），未推送到 `origin`（https://github.com/lefan17/buzhihu_project.git）；推送需用户确认。
 
 ## 6. 回滚
 
