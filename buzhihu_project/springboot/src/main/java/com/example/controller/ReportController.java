@@ -1,8 +1,11 @@
 package com.example.controller;
 
 import com.example.common.Result;
+import com.example.common.enums.ResultCodeEnum;
+import com.example.entity.Account;
 import com.example.entity.Report;
 import com.example.service.ReportService;
+import com.example.utils.TokenUtils;
 import com.github.pagehelper.PageInfo;
 import org.springframework.web.bind.annotation.*;
 
@@ -45,5 +48,19 @@ public class ReportController {
     public Result handle(@RequestParam Integer id, @RequestParam String action) {
         reportService.handle(id, action);
         return Result.success();
+    }
+
+    /**
+     * 我的举报（当前登录用户）
+     */
+    @GetMapping("/myReports")
+    public Result myReports(@RequestParam(defaultValue = "1") Integer pageNum,
+                            @RequestParam(defaultValue = "10") Integer pageSize) {
+        Account currentUser = TokenUtils.getCurrentUser();
+        if (currentUser == null || currentUser.getId() == null) {
+            return Result.error(ResultCodeEnum.USER_NOT_LOGIN);
+        }
+        PageInfo<Report> page = reportService.myReports(currentUser.getId(), pageNum, pageSize);
+        return Result.success(page);
     }
 }

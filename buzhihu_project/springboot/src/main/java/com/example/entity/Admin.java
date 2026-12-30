@@ -1,5 +1,7 @@
 package com.example.entity;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import java.io.Serializable;
 
 /**
@@ -12,7 +14,8 @@ public class Admin extends Account implements Serializable {
     private Integer id;
     /** 用户名 */
     private String username;
-    /** 密码 */
+    /** 密码（只写不读，序列化时永不返回给前端） */
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String password;
     /** 姓名 */
     private String name;

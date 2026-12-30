@@ -1,5 +1,7 @@
 package com.example.entity;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 /**
  * 角色用户父类
  */
@@ -9,7 +11,8 @@ public class Account {
     private String username;
     /** 名称 */
     private String name;
-    /** 密码 */
+    /** 密码（只写不读，序列化时永不返回给前端） */
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String password;
     /** 角色标识 */
     private String role;

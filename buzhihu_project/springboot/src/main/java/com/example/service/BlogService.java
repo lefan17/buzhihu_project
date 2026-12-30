@@ -11,6 +11,11 @@ import com.example.entity.*;
 import com.example.exception.CustomException;
 import com.example.mapper.ActivityMapper;
 import com.example.mapper.BlogMapper;
+import com.example.mapper.CollectMapper;
+import com.example.mapper.CommentMapper;
+import com.example.mapper.LikesMapper;
+import com.example.mapper.NotificationMapper;
+import com.example.mapper.ReportMapper;
 import com.example.utils.HtmlUtils;
 import com.example.utils.TokenUtils;
 import com.github.pagehelper.PageHelper;
@@ -19,6 +24,7 @@ import com.github.pagehelper.PageInfo;
 import javax.annotation.Resource;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 
 import java.util.*;
@@ -44,6 +50,21 @@ public class BlogService {
     @Resource
     LikesService likesService;
 
+    @Resource
+    private CommentMapper commentMapper;
+
+    @Resource
+    private LikesMapper likesMapper;
+
+    @Resource
+    private CollectMapper collectMapper;
+
+    @Resource
+    private NotificationMapper notificationMapper;
+
+    @Resource
+    private ReportMapper reportMapper;
+
     /**
      * 新增
      */
@@ -58,8 +79,9 @@ public class BlogService {
     }
 
     /**
-     * 删除
+     * 删除（带归属校验 + 应用层级联清理评论/点赞/收藏/通知/举报）
      */
+    @Transactional(rollbackFor = Exception.class)
     public void deleteById(Integer id) {
         Blog blog = blogMapper.selectById(id);
         if (blog != null) {
@@ -68,15 +90,30 @@ public class BlogService {
                 throw new CustomException(ResultCodeEnum.NO_AUTH);
             }
         }
+        commentMapper.deleteByFidAndModule(id, "博客");
+        likesMapper.deleteByFidAndModule(id, "博客");
+        collectMapper.deleteByFidAndModule(id, "博客");
+        notificationMapper.deleteByFidAndModule("博客", id);
+        reportMapper.deleteByFidAndModule("博客", id);
         blogMapper.deleteById(id);
     }
 
     /**
-     * 批量删除
+     * 批量删除（先全量校验归属再删；任一越权整体回滚）
      */
+    @Transactional(rollbackFor = Exception.class)
     public void deleteBatch(List<Integer> ids) {
+        Account currentUser = TokenUtils.getCurrentUser();
+        if (RoleEnum.USER.name().equals(currentUser.getRole())) {
+            for (Integer id : ids) {
+                Blog blog = blogMapper.selectById(id);
+                if (blog != null && !currentUser.getId().equals(blog.getUserId())) {
+                    throw new CustomException(ResultCodeEnum.NO_AUTH);
+                }
+            }
+        }
         for (Integer id : ids) {
-            blogMapper.deleteById(id);
+            this.deleteById(id);
         }
     }
 

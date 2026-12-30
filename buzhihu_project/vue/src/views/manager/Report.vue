@@ -23,6 +23,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="handleResult" label="处理结果" width="100" align="center"></el-table-column>
+        <el-table-column prop="handlerName" label="处理人" width="100" align="center"></el-table-column>
         <el-table-column prop="handleTime" label="处理时间" width="160"></el-table-column>
         <el-table-column label="操作" align="center" width="240">
           <template v-slot="scope">

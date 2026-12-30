@@ -4,7 +4,9 @@ import com.example.entity.Account;
 import com.example.entity.Collect;
 import com.example.mapper.CollectMapper;
 import com.example.utils.TokenUtils;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
 
@@ -18,14 +20,23 @@ public class CollectService {
     NotificationService notificationService;
 
 
+    @Transactional(rollbackFor = Exception.class)
     public void set(Collect collect) {
         Account currentUser = TokenUtils.getCurrentUser();
         collect.setUserId(currentUser.getId());
         Collect dblCollect = collectMapper.selectUserCollect(collect);
         if (dblCollect == null) {
-            collectMapper.insert(collect);
-            // 站内通知
-            notificationService.onCollect(collect);
+            try {
+                collectMapper.insert(collect);
+            } catch (DuplicateKeyException e) {
+                // 并发重复收藏，唯一键兜底，幂等返回
+                return;
+            }
+            // 站内通知（失败不影响收藏主流程）
+            try {
+                notificationService.onCollect(collect);
+            } catch (Exception ignored) {
+            }
         } else {
             collectMapper.deleteById(dblCollect.getId());
         }

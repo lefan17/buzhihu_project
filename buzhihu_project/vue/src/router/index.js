@@ -135,6 +135,12 @@ const routes = [
                 meta: {name: '博客编辑'},
                 component: () => import('../views/front/NewBlog')
             },
+            {
+                path: 'myReports',
+                name: 'MyReports',
+                meta: {name: '我的举报'},
+                component: () => import('../views/front/MyReports')
+            },
         ]
     },
     {path: '/login', name: 'Login', meta: {name: '登录'}, component: () => import('../views/Login.vue')},

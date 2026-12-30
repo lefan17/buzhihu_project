@@ -12,6 +12,7 @@ import com.example.utils.TokenUtils;
 import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
 import java.util.List;
@@ -30,8 +31,9 @@ public class CommentService {
     private NotificationService notificationService;
 
     /**
-     * 新增
+     * 新增（根评论回填 root_id 与落库同事务，避免 root_id 为空）
      */
+    @Transactional(rollbackFor = Exception.class)
     public void add(Comment comment) {
         Account currentUser = TokenUtils.getCurrentUser();
         if (RoleEnum.USER.name().equals(currentUser.getRole())) {
@@ -44,13 +46,20 @@ public class CommentService {
             comment.setRootId(comment.getId());
             commentMapper.updateById(comment);
         }
-        // 站内通知：评论通知作者，回复通知被回复者
-        notificationService.onComment(comment);
+        // 站内通知：评论通知作者，回复通知被回复者。
+        // F-07：通知失败（如通知 Mapper 异常）不得回滚评论主流程，统一安全包装。
+        try {
+            notificationService.onComment(comment);
+        } catch (Exception e) {
+            org.slf4j.LoggerFactory.getLogger(CommentService.class)
+                    .warn("comment notification failed, comment id={}: {}", comment.getId(), e.getMessage());
+        }
     }
 
     /**
      * 删除（普通用户只能删自己的评论，根评论删除时连带删除其全部子回复）
      */
+    @Transactional(rollbackFor = Exception.class)
     public void deleteById(Integer id) {
         Comment comment = commentMapper.selectById(id);
         if (comment != null) {
@@ -68,11 +77,22 @@ public class CommentService {
     }
 
     /**
-     * 批量删除
+     * 批量删除（先全量校验归属再删；任一越权整体回滚）
      */
+    @Transactional(rollbackFor = Exception.class)
     public void deleteBatch(List<Integer> ids) {
+        Account currentUser = TokenUtils.getCurrentUser();
+        if (RoleEnum.USER.name().equals(currentUser.getRole())) {
+            for (Integer id : ids) {
+                Comment c = commentMapper.selectById(id);
+                if (c != null && !currentUser.getId().equals(c.getUserId())) {
+                    throw new CustomException(ResultCodeEnum.NO_AUTH);
+                }
+            }
+        }
         for (Integer id : ids) {
-            commentMapper.deleteById(id);
+            // 复用单条删除，带归属校验与根评论级联
+            this.deleteById(id);
         }
     }
 

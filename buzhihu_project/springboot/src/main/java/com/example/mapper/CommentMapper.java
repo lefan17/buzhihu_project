@@ -46,4 +46,10 @@ public interface CommentMapper {
 
     @Select("select count(*) from comment where fid = #{fid} and module = #{module}")
     Integer selectCount(@Param("fid") Integer fid, @Param("module") String module);
+
+    /** 删除某个业务对象（博客/活动）下的全部评论，用于级联清理 */
+    int deleteByFidAndModule(@Param("fid") Integer fid, @Param("module") String module);
+
+    /** 删除某用户发表的全部评论 */
+    int deleteByUserId(Integer userId);
 }

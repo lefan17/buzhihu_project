@@ -3,6 +3,7 @@ package com.example.controller;
 import com.example.common.Result;
 import com.example.common.enums.ResultCodeEnum;
 import com.example.common.enums.RoleEnum;
+import com.example.dto.UserProfileUpdateDTO;
 import com.example.entity.Account;
 import com.example.entity.User;
 import com.example.service.UserService;
@@ -41,15 +42,39 @@ public class UserController {
     }
 
     /**
-     * 修改（普通用户只能修改自己的资料）
+     * 修改资料（仅白名单字段：姓名/头像/电话/邮箱/性别/简介/生日）
+     * - USER：强制 id = 当前登录账号 id，无法修改他人，也无法改 role/status/password
+     * - ADMIN：可修改指定用户 id 的资料（同样只允许白名单字段）
      */
     @PutMapping("/update")
-    public Result updateById(@RequestBody User user) {
+    public Result updateById(@RequestBody UserProfileUpdateDTO dto) {
         Account currentUser = TokenUtils.getCurrentUser();
-        if (RoleEnum.USER.name().equals(currentUser.getRole()) && !currentUser.getId().equals(user.getId())) {
-            return Result.error(ResultCodeEnum.NO_AUTH);
+        if (currentUser.getId() == null) {
+            return Result.error(ResultCodeEnum.USER_NOT_LOGIN);
         }
-        userService.updateById(user);
+        if (RoleEnum.USER.name().equals(currentUser.getRole())) {
+            // 普通用户仅能改自己：id 不从请求体信任
+            dto.setId(currentUser.getId());
+        }
+        userService.updateProfile(dto);
+        return Result.success();
+    }
+
+    /**
+     * 封禁用户（仅管理员）
+     */
+    @PutMapping("/ban/{id}")
+    public Result ban(@PathVariable Integer id) {
+        userService.ban(id);
+        return Result.success();
+    }
+
+    /**
+     * 解禁用户（仅管理员）
+     */
+    @PutMapping("/unban/{id}")
+    public Result unban(@PathVariable Integer id) {
+        userService.unban(id);
         return Result.success();
     }
 

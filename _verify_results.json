@@ -1,0 +1,121 @@
+{
+  "ts": "1794400387",
+  "total": 9,
+  "pass": 9,
+  "fail": 0,
+  "results": [
+    {
+      "name": "1.登录-管理员 admin/admin",
+      "request": "POST /login {admin/admin/ADMIN}",
+      "http": 200,
+      "code": "200",
+      "msg": "成功",
+      "raw_head": "{\"code\":\"200\",\"msg\":\"成功\",\"data\":{\"id\":1,\"username\":\"admin\",\"name\":\"管理员\",\"role\":\"ADMIN\",\"newPassword\":null,\"avatar\":\"/files/1697438073596-avatar.png\",\"status\":null,\"token\":\"eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJhdWQiOiIxLUFETUlOIiwiZXhwIjoxNzk0NDA3NTg4fQ.DPbTlPQa9xj1yPSRQFRRbf-dmnXflSYbqHUEWDGLHJ0\",\"phone\":\"13677889922\",\"email\":\"admin@xm.com\"}}",
+      "verdict": "PASS",
+      "reason": "期望 code=200 且返回 token；实际 token=True"
+    },
+    {
+      "name": "2.登录-普通用户 zhangsan/123456",
+      "request": "POST /login {zhangsan/123456/USER}",
+      "http": 200,
+      "code": "200",
+      "msg": "成功",
+      "raw_head": "{\"code\":\"200\",\"msg\":\"成功\",\"data\":{\"id\":1,\"username\":\"zhangsan\",\"name\":\"张三\",\"role\":\"USER\",\"newPassword\":null,\"avatar\":\"/files/1697438073596-avatar.png\",\"status\":\"0\",\"token\":\"eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJhdWQiOiIxLVVTRVIiLCJleHAiOjE3OTQ0MDc1ODh9.gSA3cD-bGyY2SrdTpdpVNQe2ALGaXwx2A8dRh9mWSd8\",\"sex\":\"男\",\"phone\":\"13800000001\",\"email\":\"zhangsan@xm.com\",\"info\":\"热爱生活，喜欢分享\",\"birth\":\"1998-05-20\",\"createTime\":\"2025-02-20\",\"blogCount\":null,\"likesCount\":null,\"collectCount\":null}}",
+      "verdict": "PASS",
+      "reason": "期望 code=200 且返回 token；实际 token=True id=1"
+    },
+    {
+      "name": "3.publicInfo 不含敏感字段",
+      "request": "GET /user/publicInfo/1 (匿名)",
+      "http": 200,
+      "code": "200",
+      "msg": "成功",
+      "raw_head": "{\"code\":\"200\",\"msg\":\"成功\",\"data\":{\"blogCount\":2,\"followers\":0,\"isFollowing\":false,\"following\":0,\"user\":{\"id\":1,\"username\":\"zhangsan\",\"name\":\"张三\",\"avatar\":\"/files/1697438073596-avatar.png\",\"info\":\"热爱生活，喜欢分享\",\"sex\":\"男\",\"birth\":\"1998-05-20\"}}}",
+      "verdict": "PASS",
+      "reason": "期望 data.user 不含 password/phone/email；实际 keys=['avatar', 'birth', 'id', 'info', 'name', 'sex', 'username'] 敏感出现=[]",
+      "user_keys": [
+        "avatar",
+        "birth",
+        "id",
+        "info",
+        "name",
+        "sex",
+        "username"
+      ],
+      "sensitive_found": []
+    },
+    {
+      "name": "4.旧默认密钥自签 ADMIN 被拒",
+      "request": "GET /user/selectAll 携旧默认密钥签发的 1-ADMIN token",
+      "http": 200,
+      "code": "401",
+      "msg": "token验证失败，请重新登录",
+      "raw_head": "{\"code\":\"401\",\"msg\":\"token验证失败，请重新登录\",\"data\":null}",
+      "verdict": "PASS",
+      "reason": "期望 code=401（验签失败），实际 code=401；旧默认密钥长度=36",
+      "old_secret_len": 36
+    },
+    {
+      "name": "5.管理员访问后台接口正常(回归)",
+      "request": "GET /user/selectAll 携合法 admin token",
+      "http": 200,
+      "code": "200",
+      "msg": "成功",
+      "raw_head": "{\"code\":\"200\",\"msg\":\"成功\",\"data\":[{\"id\":2,\"username\":\"lisi\",\"name\":\"李四\",\"role\":\"USER\",\"newPassword\":null,\"avatar\":null,\"status\":\"0\",\"token\":null,\"sex\":\"女\",\"phone\":\"13800000002\",\"email\":\"lisi@xm.com\",\"info\":\"技术爱好者\",\"birth\":\"2000-01-15\",\"createTime\":\"2025-02-25\",\"blogCount\":null,\"likesCount\":null,\"collectCount\":null},{\"id\":1,\"username\":\"zhangsan\",\"name\":\"张三\",\"role\":\"USER\",\"newPassword\":null,\"avatar\":\"/files/1697438073596-avatar.png\",\"status\":\"0\",\"token\":null,\"sex\":\"男\",\"phone\":\"13800000001\",\"email\":\"zhangsan@xm.com\",\"info\":\"热爱生活，喜欢分享\",\"birth\":\"1998-05-20\",\"createTime\":\"2025-02-20\",\"blogCount\":null",
+      "verdict": "PASS",
+      "reason": "期望 code=200，实际 code=200"
+    },
+    {
+      "name": "6.USER 自改 role=ADMIN 后仍为 USER",
+      "request": "PUT /user/update tokenA {id:A,role:ADMIN,status:1,password:hacked}",
+      "http": 200,
+      "code": "200",
+      "msg": "成功",
+      "raw_head": "{\"code\":\"200\",\"msg\":\"成功\",\"data\":null}",
+      "verdict": "PASS",
+      "reason": "期望 update code=200 且角色仍 USER、状态仍 0；实际 update code=200 role=USER status=0",
+      "role_after": "USER",
+      "status_after": "0"
+    },
+    {
+      "name": "7.普通用户删他人内容 403",
+      "request": "DELETE /blog/delete/4 用 B 的 token 删 A 的博客(blogA=4)",
+      "http": 200,
+      "code": "403",
+      "msg": "无权限操作",
+      "raw_head": "{\"code\":\"403\",\"msg\":\"无权限操作\",\"data\":null}",
+      "verdict": "PASS",
+      "reason": "期望 code=403 且博客仍存在；实际 code=403 仍存在=True"
+    },
+    {
+      "name": "8.混合归属批量删除 全拒/全回滚",
+      "request": "DELETE /blog/delete/batch tokenB [blogB(自有),blogA(他人)]",
+      "http": 200,
+      "code": "403",
+      "msg": "无权限操作",
+      "raw_head": "{\"code\":\"403\",\"msg\":\"无权限操作\",\"data\":null}",
+      "verdict": "PASS",
+      "reason": "期望 code=403 且 blogA、blogB 均未被删（无部分提交）；实际 code=403 blogA在=True blogB在=True",
+      "blogA_exists": true,
+      "blogB_exists": true
+    },
+    {
+      "name": "9.回归：用户可删自有内容",
+      "request": "DELETE /blog/delete/batch tokenB [blogB] ; tokenA [blogA]",
+      "http": 200,
+      "code": "200",
+      "msg": "成功",
+      "raw_head": "{\"code\":\"200\",\"msg\":\"成功\",\"data\":null}",
+      "verdict": "PASS",
+      "reason": "期望 code=200 且 blogA 已删除（清理测试数据）；实际 B=200 A=200 blogA已删=True"
+    }
+  ],
+  "prep": {
+    "idA": 3,
+    "idB": 4,
+    "blogA": 4,
+    "blogB": 5,
+    "ua": "va_1794400387",
+    "ub": "vb_1794400387"
+  }
+}

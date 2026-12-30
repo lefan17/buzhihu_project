@@ -1,7 +1,6 @@
 package com.example.service;
 
 import cn.hutool.core.util.ObjectUtil;
-import cn.hutool.crypto.SecureUtil;
 import com.example.common.Constants;
 import com.example.common.enums.ResultCodeEnum;
 import com.example.common.enums.RoleEnum;
@@ -9,6 +8,7 @@ import com.example.entity.Account;
 import com.example.entity.Admin;
 import com.example.exception.CustomException;
 import com.example.mapper.AdminMapper;
+import com.example.utils.PasswordUtils;
 import com.example.utils.TokenUtils;
 import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
@@ -38,8 +38,8 @@ public class AdminService {
         if (ObjectUtil.isEmpty(admin.getPassword())) {
             admin.setPassword(Constants.USER_DEFAULT_PASSWORD);
         }
-        //密码MD5加密存储
-        admin.setPassword(SecureUtil.md5(admin.getPassword()));
+        //密码 BCrypt 加盐哈希存储
+        admin.setPassword(PasswordUtils.encode(admin.getPassword()));
         if (ObjectUtil.isEmpty(admin.getName())) {
             admin.setName(admin.getUsername());
         }
@@ -97,33 +97,40 @@ public class AdminService {
      * 登录
      */
     public Account login(Account account) {
-        Account dbAdmin = adminMapper.selectByUsername(account.getUsername());
+        Admin dbAdmin = adminMapper.selectByUsername(account.getUsername());
         if (ObjectUtil.isNull(dbAdmin)) {
-            throw new CustomException(ResultCodeEnum.USER_NOT_EXIST_ERROR);
-        }
-        if (!SecureUtil.md5(account.getPassword()).equals(dbAdmin.getPassword())) {
+            // 统一文案，避免账号枚举
             throw new CustomException(ResultCodeEnum.USER_ACCOUNT_ERROR);
         }
-        // 生成token
+        if (!PasswordUtils.matches(account.getPassword(), dbAdmin.getPassword())) {
+            throw new CustomException(ResultCodeEnum.USER_ACCOUNT_ERROR);
+        }
+        // 历史 MD5 密文在登录成功后自动升级为 BCrypt
+        if (PasswordUtils.isLegacy(dbAdmin.getPassword())) {
+            dbAdmin.setPassword(PasswordUtils.encode(account.getPassword()));
+            adminMapper.updateById(dbAdmin);
+        }
+        // 生成token（使用独立密钥）
         String tokenData = dbAdmin.getId() + "-" + RoleEnum.ADMIN.name();
-        String token = TokenUtils.createToken(tokenData, dbAdmin.getPassword());
+        String token = TokenUtils.createToken(tokenData);
         dbAdmin.setToken(token);
         return dbAdmin;
     }
 
 
     /**
-     * 修改密码
+     * 修改密码（以当前登录管理员为准）
      */
     public void updatePassword(Account account) {
-        Admin dbAdmin = adminMapper.selectByUsername(account.getUsername());
+        Account currentUser = TokenUtils.getCurrentUser();
+        Admin dbAdmin = currentUser.getId() == null ? null : adminMapper.selectById(currentUser.getId());
         if (ObjectUtil.isNull(dbAdmin)) {
             throw new CustomException(ResultCodeEnum.USER_NOT_EXIST_ERROR);
         }
-        if (!SecureUtil.md5(account.getPassword()).equals(dbAdmin.getPassword())) {
+        if (!PasswordUtils.matches(account.getPassword(), dbAdmin.getPassword())) {
             throw new CustomException(ResultCodeEnum.PARAM_PASSWORD_ERROR);
         }
-        dbAdmin.setPassword(SecureUtil.md5(account.getNewPassword()));
+        dbAdmin.setPassword(PasswordUtils.encode(account.getNewPassword()));
         adminMapper.updateById(dbAdmin);
     }
 

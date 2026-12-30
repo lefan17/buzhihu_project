@@ -5,7 +5,9 @@ import com.example.entity.Account;
 import com.example.entity.Follow;
 import com.example.mapper.FollowMapper;
 import com.example.utils.TokenUtils;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
 import java.util.HashMap;
@@ -23,13 +25,18 @@ public class FollowService {
     /**
      * 关注/取消关注（切换）
      */
+    @Transactional(rollbackFor = Exception.class)
     public void set(Follow follow) {
         Account currentUser = TokenUtils.getCurrentUser();
         follow.setUserId(currentUser.getId());
         Follow dbFollow = followMapper.selectByUserAndFollow(follow.getUserId(), follow.getFollowId());
         if (dbFollow == null) {
             follow.setTime(DateUtil.now());
-            followMapper.insert(follow);
+            try {
+                followMapper.insert(follow);
+            } catch (DuplicateKeyException e) {
+                // 并发重复关注，唯一键兜底，幂等返回
+            }
         } else {
             followMapper.deleteByUserAndFollow(follow.getUserId(), follow.getFollowId());
         }

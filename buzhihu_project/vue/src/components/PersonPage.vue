@@ -9,6 +9,7 @@
           <el-upload
               class="avatar-uploader"
               :action="$baseUrl + '/files/upload'"
+              :headers="{ token: user.token }"
               :show-file-list="false"
               :on-success="handleAvatarSuccess"
           >
@@ -89,8 +90,18 @@ export default {
   },
   methods: {
     update() {
-      // 保存当前的用户信息到数据库
-      this.$request.put('/user/update', this.user).then(res => {
+      // 仅提交允许修改的白名单字段，避免整对象回传被用于批量赋值提权
+      const payload = {
+        id: this.user.id,
+        name: this.user.name,
+        avatar: this.user.avatar,
+        phone: this.user.phone,
+        email: this.user.email,
+        sex: this.user.sex,
+        info: this.user.info,
+        birth: this.user.birth
+      }
+      this.$request.put('/user/update', payload).then(res => {
         if (res.code === '200') {
           // 成功更新
           this.$message.success('保存成功')

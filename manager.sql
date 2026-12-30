@@ -17,7 +17,7 @@ CREATE TABLE `admin`  (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 2 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '管理员' ROW_FORMAT = DYNAMIC;
 
-INSERT INTO `admin` VALUES (1, 'admin', '21232f297a57a5a743894a0e4a801fc3', '管理员', 'http://localhost:9091/files/1697438073596-avatar.png', 'ADMIN', '13677889922', 'admin@xm.com');
+INSERT INTO `admin` VALUES (1, 'admin', '21232f297a57a5a743894a0e4a801fc3', '管理员', '/files/1697438073596-avatar.png', 'ADMIN', '13677889922', 'admin@xm.com');
 
 -- ----------------------------
 -- Table structure for user
@@ -41,7 +41,7 @@ CREATE TABLE `user`  (
 ) ENGINE = InnoDB AUTO_INCREMENT = 3 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '用户' ROW_FORMAT = DYNAMIC;
 
 INSERT INTO `user` VALUES
-(1, 'zhangsan', 'e10adc3949ba59abbe56e057f20f883e', '张三', 'http://localhost:9091/files/1697438073596-avatar.png', 'USER', '男', '13800000001', 'zhangsan@xm.com', '热爱生活，喜欢分享', '1998-05-20', '0', '2025-02-20'),
+(1, 'zhangsan', 'e10adc3949ba59abbe56e057f20f883e', '张三', '/files/1697438073596-avatar.png', 'USER', '男', '13800000001', 'zhangsan@xm.com', '热爱生活，喜欢分享', '1998-05-20', '0', '2025-02-20'),
 (2, 'lisi', 'e10adc3949ba59abbe56e057f20f883e', '李四', NULL, 'USER', '女', '13800000002', 'lisi@xm.com', '技术爱好者', '2000-01-15', '0', '2025-02-25');
 
 -- ----------------------------
@@ -77,8 +77,8 @@ CREATE TABLE `blog`  (
 ) ENGINE = InnoDB AUTO_INCREMENT = 4 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '博客' ROW_FORMAT = DYNAMIC;
 
 INSERT INTO `blog` VALUES
-(1, 'Spring Boot 快速入门指南', '<p>本篇文章介绍 Spring Boot 的基本用法，从零搭建一个 Web 项目。</p>', '适合初学者的 Spring Boot 入门教程', 'http://localhost:9091/files/1744708788527-bingyin.jpg', '["技术交流"]', 2, '2025-03-01', 12, 5),
-(2, '分享一道家常美食', '<p>今天教大家做一道简单又好吃的家常菜。</p>', '简单易学的家常菜做法', 'http://localhost:9091/files/1697438073596-avatar.png', '["美食分享"]', 1, '2025-03-05', 8, 1),
+(1, 'Spring Boot 快速入门指南', '<p>本篇文章介绍 Spring Boot 的基本用法，从零搭建一个 Web 项目。</p>', '适合初学者的 Spring Boot 入门教程', '/files/1744708788527-bingyin.jpg', '["技术交流"]', 2, '2025-03-01', 12, 5),
+(2, '分享一道家常美食', '<p>今天教大家做一道简单又好吃的家常菜。</p>', '简单易学的家常菜做法', '/files/1697438073596-avatar.png', '["美食分享"]', 1, '2025-03-05', 8, 1),
 (3, '大学生活感悟', '<p>记录一下大学四年的生活与成长。</p>', '大学时光的碎碎念', NULL, '["大学生活"]', 1, '2025-03-10', 5, 4);
 
 -- ----------------------------
@@ -99,12 +99,13 @@ CREATE TABLE `activity`  (
   `cover` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '封面',
   `user_id` int(10) NULL DEFAULT NULL COMMENT '创建人ID',
   `max_count` int(10) NULL DEFAULT 0 COMMENT '报名人数上限(0=不限)',
+  `sign_count` int(10) NOT NULL DEFAULT 0 COMMENT '已报名人数',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 3 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '活动' ROW_FORMAT = DYNAMIC;
 
 INSERT INTO `activity` VALUES
-(1, '校园摄影大赛', '分享你眼中的校园，赢取精美奖品', '2025-04-01', '2025-04-30', '线上', 'https://example.com/photo', '校团委', 20, '<p>欢迎大家踊跃投稿！</p>', 'http://localhost:9091/files/1744708788527-bingyin.jpg', 1, 100),
-(2, '春日踏青活动', '一起去郊外踏青，感受春天的气息', '2025-03-20', '2025-03-22', '线下', '市郊森林公园', '校学生会', 15, '<p>请自带干粮和水。</p>', 'http://localhost:9091/files/1697438073596-avatar.png', 1, 50);
+(1, '校园摄影大赛', '分享你眼中的校园，赢取精美奖品', '2025-04-01', '2025-04-30', '线上', 'https://example.com/photo', '校团委', 20, '<p>欢迎大家踊跃投稿！</p>', '/files/1744708788527-bingyin.jpg', 1, 100, 1),
+(2, '春日踏青活动', '一起去郊外踏青，感受春天的气息', '2025-03-20', '2025-03-22', '线下', '市郊森林公园', '校学生会', 15, '<p>请自带干粮和水。</p>', '/files/1697438073596-avatar.png', 1, 50, 0);
 
 -- ----------------------------
 -- Table structure for activity_sign
@@ -115,7 +116,8 @@ CREATE TABLE `activity_sign`  (
   `activity_id` int(10) NULL DEFAULT NULL COMMENT '活动ID',
   `user_id` int(10) NULL DEFAULT NULL COMMENT '报名用户ID',
   `time` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '报名时间',
-  PRIMARY KEY (`id`) USING BTREE
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_activity_user` (`activity_id`, `user_id`) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 2 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '活动报名' ROW_FORMAT = DYNAMIC;
 
 INSERT INTO `activity_sign` VALUES (1, 1, 2, '2025-03-15 10:00:00');
@@ -137,7 +139,7 @@ CREATE TABLE `comment`  (
 ) ENGINE = InnoDB AUTO_INCREMENT = 4 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '评论' ROW_FORMAT = DYNAMIC;
 
 INSERT INTO `comment` VALUES
-(1, '写得很详细，学习了！', 2, NULL, NULL, '2025-03-06 12:00:00', 1, '博客'),
+(1, '写得很详细，学习了！', 2, NULL, 1, '2025-03-06 12:00:00', 1, '博客'),
 (2, '谢谢支持！', 1, 1, 1, '2025-03-06 13:00:00', 1, '博客'),
 (3, '这个活动不错，报名了！', 1, NULL, NULL, '2025-03-16 09:00:00', 1, '活动');
 

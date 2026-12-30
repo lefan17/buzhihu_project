@@ -39,34 +39,6 @@ public class Activity {
     private Integer userId;
 
 
-    public void setEnd(Boolean end) {
-        isEnd = end;
-    }
-
-    public Boolean getSign() {
-        return isSign;
-    }
-
-    public void setSign(Boolean sign) {
-        isSign = sign;
-    }
-
-    public Boolean getLike() {
-        return isLike;
-    }
-
-    public void setLike(Boolean like) {
-        isLike = like;
-    }
-
-    public Boolean getCollect() {
-        return isCollect;
-    }
-
-    public void setCollect(Boolean collect) {
-        isCollect = collect;
-    }
-
     public Integer getLikesCount() {
         return likesCount;
     }
@@ -104,6 +76,7 @@ public class Activity {
     }
 
     public void setUserId(Integer id) {
+        this.userId = id;
     }
     public void setIsSign(Boolean isSign) {
         this.isSign = isSign;
@@ -118,6 +91,22 @@ public class Activity {
 
     public Boolean getIsEnd() {
         return this.isEnd;
+    }
+
+    public Boolean getIsLike() {
+        return isLike;
+    }
+
+    public void setIsLike(Boolean isLike) {
+        this.isLike = isLike;
+    }
+
+    public Boolean getIsCollect() {
+        return isCollect;
+    }
+
+    public void setIsCollect(Boolean isCollect) {
+        this.isCollect = isCollect;
     }
 
 

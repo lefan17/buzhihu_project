@@ -23,6 +23,8 @@ import javax.servlet.http.HttpServletResponse;
 
 /**
  * jwt拦截器
+ * 安全顺序：先验签（失败统一认证失败，不触达任何用户查询，防账号枚举），
+ * 验签通过后再解析身份、校验角色白名单、查库与封禁状态、管理员权限。
  */
 @Component
 public class JwtInterceptor implements HandlerInterceptor {
@@ -35,48 +37,51 @@ public class JwtInterceptor implements HandlerInterceptor {
     @Resource
     private UserService userService;
 
+    @Resource
+    private JwtProperties jwtProperties;
+
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-        // 1. 从http请求的header中获取token
+        // 1. 从http请求的header中获取token，没拿到再从参数里拿一次
         String token = request.getHeader(Constants.TOKEN);
         if (ObjectUtil.isEmpty(token)) {
-            // 如果没拿到，从参数里再拿一次
             token = request.getParameter(Constants.TOKEN);
         }
-        // 2. 开始执行认证
         if (ObjectUtil.isEmpty(token)) {
             throw new CustomException(ResultCodeEnum.TOKEN_INVALID_ERROR);
         }
-        Account account = null;
-        String role = null;
+        // 2. 先验签（必须）：伪造/错误密钥的 token 在此即失败，且不触发任何用户查询
         try {
-            // 解析token获取存储的数据
+            JWTVerifier jwtVerifier = JWT.require(Algorithm.HMAC256(jwtProperties.getSecret())).build();
+            jwtVerifier.verify(token);
+        } catch (JWTVerificationException e) {
+            throw new CustomException(ResultCodeEnum.TOKEN_CHECK_ERROR);
+        }
+        // 3. 验签通过后再解析身份
+        Integer userId;
+        String role;
+        try {
             String userRole = JWT.decode(token).getAudience().get(0);
-            String userId = userRole.split("-")[0];
+            userId = Integer.valueOf(userRole.split("-")[0]);
             role = userRole.split("-")[1];
-            // 根据userId查询数据库
-            if (RoleEnum.ADMIN.name().equals(role)) {
-                account = adminService.selectById(Integer.valueOf(userId));
-            }else if (RoleEnum.USER.name().equals(role)) {
-                account = userService.selectById(Integer.valueOf(userId));
-            }
         } catch (Exception e) {
             throw new CustomException(ResultCodeEnum.TOKEN_CHECK_ERROR);
         }
+        // 角色白名单：非法角色一律按认证失败处理
+        if (!RoleEnum.ADMIN.name().equals(role) && !RoleEnum.USER.name().equals(role)) {
+            throw new CustomException(ResultCodeEnum.TOKEN_CHECK_ERROR);
+        }
+        // 4. 根据 userId 查询数据库
+        Account account = RoleEnum.ADMIN.name().equals(role)
+                ? adminService.selectById(userId)
+                : userService.selectById(userId);
         if (ObjectUtil.isNull(account)) {
             throw new CustomException(ResultCodeEnum.USER_NOT_EXIST_ERROR);
         }
         if ("1".equals(account.getStatus())) {
             throw new CustomException(ResultCodeEnum.USER_BANNED);
         }
-        try {
-            // 用户密码加签验证 token
-            JWTVerifier jwtVerifier = JWT.require(Algorithm.HMAC256(account.getPassword())).build();
-            jwtVerifier.verify(token); // 验证token
-        } catch (JWTVerificationException e) {
-            throw new CustomException(ResultCodeEnum.TOKEN_CHECK_ERROR);
-        }
-        // 3. 后台管理接口仅允许管理员访问
+        // 5. 后台管理接口仅允许管理员访问
         if (requireAdmin(request.getRequestURI()) && !RoleEnum.ADMIN.name().equals(role)) {
             throw new CustomException(ResultCodeEnum.NO_AUTH);
         }
@@ -90,8 +95,8 @@ public class JwtInterceptor implements HandlerInterceptor {
         if (uri.startsWith("/admin/")) {
             return true;
         }
-        // user 模块：除本人修改资料(/user/update)外均需管理员
-        if (uri.startsWith("/user/") && !uri.startsWith("/user/update")) {
+        // user 模块：本人资料修改(/user/update)、按ID查询(selectById)允许登录用户；其余需管理员
+        if (uri.startsWith("/user/") && !uri.startsWith("/user/update") && !uri.startsWith("/user/selectById")) {
             return true;
         }
         // category / notice 的写操作需管理员
@@ -109,7 +114,7 @@ public class JwtInterceptor implements HandlerInterceptor {
         if (uri.startsWith("/activitySign/selectPage")) {
             return true;
         }
-        // 举报处理与数据看板仅管理员
+        // 举报处理、数据看板、我的举报列表外：仅管理员
         if (uri.startsWith("/report/") && (uri.contains("/handle") || uri.contains("/selectPage"))) {
             return true;
         }

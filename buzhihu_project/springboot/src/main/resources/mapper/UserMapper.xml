@@ -87,6 +87,21 @@
         where id = #{id}
     </update>
 
+    <!-- 资料更新白名单：仅允许修改展示类字段，role/status/password/username/create_time 一律不可改 -->
+    <update id="updateProfile" parameterType="com.example.dto.UserProfileUpdateDTO">
+        update user
+        <set>
+            <if test="name != null">name = #{name},</if>
+            <if test="avatar != null">avatar = #{avatar},</if>
+            <if test="phone != null">phone = #{phone},</if>
+            <if test="email != null">email = #{email},</if>
+            <if test="sex != null">sex = #{sex},</if>
+            <if test="info != null">info = #{info},</if>
+            <if test="birth != null">birth = #{birth},</if>
+        </set>
+        where id = #{id}
+    </update>
+
     <select id="selectByUsername" resultType="com.example.entity.User">
         select *
         from user

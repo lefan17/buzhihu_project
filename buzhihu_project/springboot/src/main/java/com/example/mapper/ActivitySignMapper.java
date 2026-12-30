@@ -25,6 +25,22 @@ public interface ActivitySignMapper {
             "order by id desc")
     List<ActivitySign> selectAll(ActivitySign activitySign);
 
+    @Select("select * from activity_sign where id = #{id}")
+    ActivitySign selectById(@Param("id") Integer id);
+
+    /** 查询某用户的全部报名记录（删用户前逐条回补名额） */
+    @Select("select * from activity_sign where user_id = #{userId}")
+    List<ActivitySign> selectByUserId(@Param("userId") Integer userId);
+
+    /** 删除报名行，返回受影响行数（仅实际删除 1 行时才回补 sign_count） */
     @Delete("delete from activity_sign where id = #{id}")
-    void deleteById(Integer id);
+    int deleteById(Integer id);
+
+    /** 删除某用户的全部报名记录，返回受影响行数 */
+    @Delete("delete from activity_sign where user_id = #{userId}")
+    int deleteByUserId(@Param("userId") Integer userId);
+
+    /** 删除某活动的全部报名记录，返回受影响行数 */
+    @Delete("delete from activity_sign where activity_id = #{activityId}")
+    int deleteByActivityId(@Param("activityId") Integer activityId);
 }

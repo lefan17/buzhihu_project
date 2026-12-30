@@ -32,10 +32,19 @@
         <el-table-column prop="sex" label="性别"></el-table-column>
         <el-table-column prop="info" label="个人简介"></el-table-column>
         <el-table-column prop="birth" label="生日"></el-table-column>
-        <el-table-column label="操作" align="center" width="180">
+        <el-table-column label="状态" width="90" align="center">
+          <template v-slot="scope">
+            <el-tag :type="scope.row.status === '1' ? 'danger' : 'success'">
+              {{ scope.row.status === '1' ? '已封禁' : '正常' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" align="center" width="280">
           <template v-slot="scope">
             <el-button size="mini" type="primary" plain @click="handleEdit(scope.row)">编辑</el-button>
             <el-button size="mini" type="danger" plain @click="del(scope.row.id)">删除</el-button>
+            <el-button v-if="scope.row.status !== '1'" size="mini" type="warning" plain @click="ban(scope.row.id)">封禁</el-button>
+            <el-button v-else size="mini" type="success" plain @click="unban(scope.row.id)">解禁</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -173,6 +182,30 @@ export default {
     },
     handleSelectionChange(rows) {   // 当前选中的所有的行数据
       this.ids = rows.map(v => v.id)
+    },
+    ban(id) {   // 封禁用户
+      this.$confirm('确定封禁该用户吗？封禁后其旧登录态将被拦截', '提示', {type: "warning"}).then(() => {
+        this.$request.put('/user/ban/' + id).then(res => {
+          if (res.code === '200') {
+            this.$message.success('已封禁')
+            this.load(this.pageNum)
+          } else {
+            this.$message.error(res.msg)
+          }
+        })
+      }).catch(() => {})
+    },
+    unban(id) {   // 解禁用户
+      this.$confirm('确定解禁该用户吗？', '提示', {type: "warning"}).then(() => {
+        this.$request.put('/user/unban/' + id).then(res => {
+          if (res.code === '200') {
+            this.$message.success('已解禁')
+            this.load(this.pageNum)
+          } else {
+            this.$message.error(res.msg)
+          }
+        })
+      }).catch(() => {})
     },
     delBatch() {   // 批量删除
       if (!this.ids.length) {

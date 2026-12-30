@@ -33,6 +33,14 @@
           and module = #{module}
     </select>
 
+    <delete id="deleteByFidAndModule">
+        delete from likes where fid = #{fid} and module = #{module}
+    </delete>
+
+    <delete id="deleteByUserId">
+        delete from likes where user_id = #{userId}
+    </delete>
+
 </mapper>
 
 

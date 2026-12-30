@@ -1,9 +1,13 @@
 package com.example.entity;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 public class User extends Account {
 
     private Integer id;
     private String username;
+    /** 密码（只写不读，序列化时永不返回给前端） */
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String password;
     private String name;
     private String avatar;

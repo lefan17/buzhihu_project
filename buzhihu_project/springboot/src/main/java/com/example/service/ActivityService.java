@@ -4,6 +4,12 @@ import cn.hutool.core.date.DateUtil;
 import com.example.common.enums.RoleEnum;
 import com.example.entity.*;
 import com.example.mapper.ActivityMapper;
+import com.example.mapper.ActivitySignMapper;
+import com.example.mapper.CollectMapper;
+import com.example.mapper.CommentMapper;
+import com.example.mapper.LikesMapper;
+import com.example.mapper.NotificationMapper;
+import com.example.mapper.ReportMapper;
 import com.example.utils.HtmlUtils;
 import com.example.utils.TokenUtils;
 import com.github.pagehelper.PageHelper;
@@ -12,6 +18,7 @@ import com.github.pagehelper.PageInfo;
 import javax.annotation.Resource;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
 import java.util.List;
@@ -29,27 +36,69 @@ public class ActivityService {
     @Resource
     ActivitySignService activitySignService;
 
+    @Resource
+    private ActivitySignMapper activitySignMapper;
+
+    @Resource
+    private LikesService likesService;
+
+    @Resource
+    private CollectService collectService;
+
+    @Resource
+    private CommentMapper commentMapper;
+
+    @Resource
+    private LikesMapper likesMapper;
+
+    @Resource
+    private CollectMapper collectMapper;
+
+    @Resource
+    private NotificationMapper notificationMapper;
+
+    @Resource
+    private ReportMapper reportMapper;
+
     /**
-     * 新增
+     * 新增（写入活动归属人，修复 owner 断链）
      */
+    @Transactional(rollbackFor = Exception.class)
     public void add(Activity activity) {
         activity.setContent(HtmlUtils.sanitize(activity.getContent()));  // 富文本消毒，防 XSS
+        Account currentUser = TokenUtils.getCurrentUser();
+        // F-01：仅普通用户创建时才写 owner；管理员/系统创建绝不把 admin.id 写入 user_id，
+        // 否则 activity.user_id 与 user 表同号，通知/BAN 会误伤同号普通用户。无 USER owner 时保持 null。
+        if (currentUser != null && RoleEnum.USER.name().equals(currentUser.getRole()) && currentUser.getId() != null) {
+            activity.setUserId(currentUser.getId());
+        }
+        if (activity.getSignCount() == null) {
+            activity.setSignCount(0);
+        }
         activityMapper.insert(activity);
     }
 
     /**
-     * 删除
+     * 删除（应用层级联清理报名/评论/点赞/收藏/通知/举报）
      */
+    @Transactional(rollbackFor = Exception.class)
     public void deleteById(Integer id) {
+        activitySignMapper.deleteByActivityId(id);
+        commentMapper.deleteByFidAndModule(id, "活动");
+        likesMapper.deleteByFidAndModule(id, "活动");
+        collectMapper.deleteByFidAndModule(id, "活动");
+        notificationMapper.deleteByFidAndModule("活动", id);
+        reportMapper.deleteByFidAndModule("活动", id);
         activityMapper.deleteById(id);
     }
 
     /**
      * 批量删除
      */
+    @Transactional(rollbackFor = Exception.class)
     public void deleteBatch(List<Integer> ids) {
         for (Integer id : ids) {
-            activityMapper.deleteById(id);
+            this.deleteById(id);
         }
     }
 
@@ -73,7 +122,7 @@ public class ActivityService {
      */
     public Activity selectById(Integer id) {
         Activity activity = activityMapper.selectById(id);
-        this.setAct(activity,TokenUtils.getCurrentUser());
+        this.setAct(activity, TokenUtils.getCurrentUser());
         return activity;
     }
 
@@ -87,7 +136,6 @@ public class ActivityService {
     /**
      * 分页查询
      */
-
     public PageInfo<Activity> selectPage(Activity activity, Integer pageNum, Integer pageSize) {
         PageHelper.startPage(pageNum, pageSize);
         List<Activity> list = activityMapper.selectAll(activity);
@@ -100,13 +148,38 @@ public class ActivityService {
         return pageInfo;
     }
 
+    /**
+     * 装配活动状态与计数：isEnd / isSign / isLike / isCollect / likesCount / collectCount / signCount
+     * 匿名用户 isLike/isCollect=false；end 为空或格式异常不抛 500。
+     */
     private void setAct(Activity act, Account currentUser) {
-        act.setIsEnd(DateUtil.parseDate(act.getEnd()).isBefore(new Date()));  // 活动的结束时间在当前时间之前  就表示活动结束了
-        ActivitySign activitySign = activitySignService.selectByActivityIdAndUserId(act.getId(), currentUser.getId());
-        act.setIsSign(activitySign != null);
-        act.setSignCount(activitySignService.countByActivityId(act.getId()));  // 已报名人数
+        if (act == null) {
+            return;
+        }
+        boolean ended = false;
+        try {
+            if (act.getEnd() != null) {
+                ended = DateUtil.parseDate(act.getEnd()).isBefore(new Date());
+            }
+        } catch (Exception ignored) {
+            // end 非标准日期时按“未结束”处理，避免列表整体报错
+        }
+        act.setIsEnd(ended);
+        Integer uid = currentUser == null ? null : currentUser.getId();
+        if (uid != null) {
+            ActivitySign activitySign = activitySignService.selectByActivityIdAndUserId(act.getId(), uid);
+            act.setIsSign(activitySign != null);
+            act.setIsLike(likesService.selectUserLikes(act.getId(), "活动") != null);
+            act.setIsCollect(collectService.selectUserCollect(act.getId(), "活动") != null);
+        } else {
+            act.setIsSign(false);
+            act.setIsLike(false);
+            act.setIsCollect(false);
+        }
+        act.setSignCount(activitySignService.countByActivityId(act.getId()));
+        act.setLikesCount(likesService.selectByFidAndModule(act.getId(), "活动"));
+        act.setCollectCount(collectService.selectByFidAndModule(act.getId(), "活动"));
     }
-
 
     /**
      * 热门活动

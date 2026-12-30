@@ -85,7 +85,7 @@
         left join user
         on blog.user_id = user.id
         <where>
-            <if test="title != null">and blog.title like concat('%', #{title}, '%')</if>
+            <if test="title != null">and (blog.title like concat('%', #{title}, '%') or blog.content like concat('%', #{title}, '%'))</if>
             <if test="categoryName != null">and category.name like concat('%', #{categoryName}, '%')</if>
             <if test="userName != null">and user.name like concat('%', #{userName}, '%')</if>
             <if test="userId != null">and user.id = #{userId}</if>
@@ -110,6 +110,14 @@
         from blog
         where id = #{id}
     </delete>
+
+    <delete id="deleteByUserId">
+        delete from blog where user_id = #{userId}
+    </delete>
+
+    <update id="clearCategory">
+        update blog set category_id = null where category_id = #{categoryId}
+    </update>
 
     <insert id="insert" parameterType="com.example.entity.Blog" useGeneratedKeys="true" keyProperty="id">
         insert into blog

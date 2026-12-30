@@ -14,6 +14,7 @@
             <el-menu-item index="/front/follow">关注</el-menu-item>
             <el-menu-item index="/front/activity">活动中心</el-menu-item>
             <el-menu-item index="/front/person">个人中心</el-menu-item>
+            <el-menu-item v-if="user.id" index="/front/myReports">我的举报</el-menu-item>
           </el-menu>
         </div>
       </div>

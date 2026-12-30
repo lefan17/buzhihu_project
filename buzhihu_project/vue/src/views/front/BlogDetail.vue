@@ -221,7 +221,7 @@ export default {
 
         this.tagsArr = JSON.parse(this.blog.tags || '[]')
 
-        if (this.blog.user && this.blog.user.id && this.blog.user.id !== this.user.id) {
+        if (this.user.id && this.blog.user && this.blog.user.id && this.blog.user.id !== this.user.id) {
           this.$request.get('/follow/isFollowing', {params: {followId: this.blog.user.id}}).then(r => {
             this.following = !!r.data
           })

@@ -5,6 +5,7 @@ import cn.hutool.core.util.ObjectUtil;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.example.common.Constants;
+import com.example.common.config.JwtProperties;
 import com.example.common.enums.RoleEnum;
 import com.example.entity.Account;
 import com.example.service.AdminService;
@@ -30,6 +31,7 @@ public class TokenUtils {
 
     private static AdminService staticAdminService;
     private static UserService staticUserService;
+    private static JwtProperties staticJwtProperties;
 
     @Resource
     AdminService adminService;
@@ -37,10 +39,21 @@ public class TokenUtils {
     @Resource
     UserService userService;
 
+    @Resource
+    JwtProperties jwtProperties;
+
     @PostConstruct
     public void setUserService() {
         staticAdminService = adminService;
         staticUserService = userService;
+        staticJwtProperties = jwtProperties;
+    }
+
+    /**
+     * 生成token（使用独立 JWT 密钥，不再以用户密码哈希作为签名密钥）
+     */
+    public static String createToken(String data) {
+        return createToken(data, staticJwtProperties.getSecret());
     }
 
     /**
@@ -48,8 +61,8 @@ public class TokenUtils {
      */
     public static String createToken(String data, String sign) {
         return JWT.create().withAudience(data) // 将 userId-role 保存到 token 里面,作为载荷
-                .withExpiresAt(DateUtil.offsetHour(new Date(), 2)) // 2小时后token过期
-                .sign(Algorithm.HMAC256(sign)); // 以 password 作为 token 的密钥
+                .withExpiresAt(DateUtil.offsetHour(new Date(), staticJwtProperties.getExpireHours())) // 有效期由配置决定
+                .sign(Algorithm.HMAC256(sign)); // 以 sign（JWT 独立密钥）作为签名密钥
     }
 
     /**

@@ -40,7 +40,9 @@ public class NotificationService {
     }
 
     /**
-     * 创建通知（自动跳过"自己通知自己"）
+     * 创建用户间通知（仅用于 USER→USER：评论/回复/点赞/收藏/报名等）。
+     * 注意："自己通知自己"的跳过仅在同一 USER 命名空间内成立；管理员/系统通知
+     * 请使用 createSystem，不得把 ADMIN id 作为 actorId 传入。
      */
     public void create(Integer recipientId, Integer actorId, String type, String module, Integer fid, String content) {
         if (recipientId == null || actorId == null || recipientId.equals(actorId)) {
@@ -50,6 +52,25 @@ public class NotificationService {
         notification.setUserId(recipientId);
         notification.setActorId(actorId);
         notification.setType(type);
+        notification.setModule(module);
+        notification.setFid(fid);
+        notification.setContent(content);
+        add(notification);
+    }
+
+    /**
+     * 创建系统通知：由管理员/系统操作触发，使用明确的“系统发送者”语义。
+     * actorId 固定为 null（type=SYSTEM），既体现系统发送者，又不占用 USER 的
+     * actor_id 命名空间，从而避免跨角色“同号即自己”的数值误判和删用户时误删系统通知。
+     */
+    public void createSystem(Integer recipientId, String module, Integer fid, String content) {
+        if (recipientId == null) {
+            return;
+        }
+        Notification notification = new Notification();
+        notification.setUserId(recipientId);
+        notification.setActorId(null);
+        notification.setType("SYSTEM");
         notification.setModule(module);
         notification.setFid(fid);
         notification.setContent(content);

@@ -14,7 +14,7 @@ import request from "@/utils/request";
 Vue.config.productionTip = false
 
 Vue.prototype.$request = request
-Vue.prototype.$baseUrl = process.env.VUE_APP_BASEURL
+Vue.prototype.$baseUrl = process.env.NODE_ENV === 'production' ? '' : process.env.VUE_APP_BASEURL
 
 Vue.use(ElementUI, {size: "small"})
 

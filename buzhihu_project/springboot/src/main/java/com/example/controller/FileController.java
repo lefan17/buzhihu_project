@@ -4,18 +4,28 @@ import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.lang.Dict;
 import cn.hutool.core.thread.ThreadUtil;
+import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
 import com.example.common.Result;
+import com.example.common.enums.ResultCodeEnum;
+import com.example.common.enums.RoleEnum;
+import com.example.entity.Account;
+import com.example.exception.CustomException;
+import com.example.utils.AuthUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import javax.annotation.Resource;
 import javax.servlet.http.HttpServletResponse;
+import java.io.File;
+import java.io.IOException;
 import java.io.OutputStream;
 import java.net.URLEncoder;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 /**
  * 文件接口
@@ -27,14 +37,41 @@ public class FileController {
     // 文件上传存储路径
     private static final String filePath = System.getProperty("user.dir") + "/files/";
 
-    // 允许上传的扩展名（图片/文档/常用媒体）
+    // 允许上传的扩展名（图片/文档/常用媒体，已移除可执行脚本风险的 svg）
     private static final List<String> ALLOWED_EXT = Arrays.asList(
-            "jpg", "jpeg", "png", "gif", "webp", "bmp", "ico", "svg",
+            "jpg", "jpeg", "png", "gif", "webp", "bmp", "ico",
             "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt",
             "mp3", "mp4", "zip");
 
     // 单文件上限 20MB
     private static final long MAX_FILE_SIZE = 20L * 1024 * 1024;
+
+    @Resource
+    private AuthUtils authUtils;
+
+    @Value("${server.port:9090}")
+    private String port;
+
+    @Value("${ip:localhost}")
+    private String ip;
+
+    @Value("${public-base-url:}")
+    private String publicBaseUrl;
+
+    /**
+     * 生成文件访问地址：配置了 public-base-url 用它做前缀，否则返回相对路径 /files/xxx（前端按当前域名解析）。
+     * 不再硬编码 http://ip:port，避免生产环境把 localhost 外链带到产物里。
+     */
+    private String fileUrl(String fileName) {
+        String base = publicBaseUrl == null ? "" : publicBaseUrl.trim();
+        if (base.isEmpty()) {
+            return "/files/" + fileName;
+        }
+        if (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        return base + "/files/" + fileName;
+    }
 
     /**
      * 校验文件扩展名与大小
@@ -54,40 +91,95 @@ public class FileController {
         return null;
     }
 
-    @Value("${server.port:9090}")
-    private String port;
+    private String extOf(MultipartFile file) {
+        String fileName = file.getOriginalFilename();
+        return fileName == null ? "" : fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+    }
 
-    @Value("${ip:localhost}")
-    private String ip;
+    /**
+     * 上传文件必须登录（/files/** 不走全局拦截器，这里显式验签鉴权）
+     */
+    private Account requireLogin() {
+        Account account = authUtils.current();
+        if (account.getId() == null) {
+            throw new CustomException(ResultCodeEnum.TOKEN_INVALID_ERROR);
+        }
+        return account;
+    }
+
+    private void requireAdmin() {
+        Account account = authUtils.current();
+        if (!RoleEnum.ADMIN.name().equals(account.getRole())) {
+            throw new CustomException(ResultCodeEnum.NO_AUTH);
+        }
+    }
+
+    /**
+     * 把 flag 解析为受控目录下的真实路径，阻断 ../ 路径穿越。
+     */
+    private File safeFile(String flag) {
+        if (StrUtil.isEmpty(flag)) {
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR);
+        }
+        File base = new File(filePath);
+        File target = new File(base, flag);
+        try {
+            if (!target.getCanonicalPath().startsWith(base.getCanonicalPath() + File.separator)) {
+                throw new CustomException(ResultCodeEnum.PARAM_ERROR);
+            }
+        } catch (IOException e) {
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR);
+        }
+        return target;
+    }
+
+    private String contentTypeOf(String name) {
+        String ext = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+        switch (ext) {
+            case "jpg":
+            case "jpeg":
+                return "image/jpeg";
+            case "png":
+                return "image/png";
+            case "gif":
+                return "image/gif";
+            case "webp":
+                return "image/webp";
+            case "bmp":
+                return "image/bmp";
+            case "ico":
+                return "image/x-icon";
+            default:
+                return "application/octet-stream";
+        }
+    }
 
     /**
      * 文件上传
      */
     @PostMapping("/upload")
     public Result upload(MultipartFile file) {
+        requireLogin();
         String error = checkFile(file);
         if (error != null) {
-            return Result.error("4002", error);
+            throw new CustomException(ResultCodeEnum.FILE_TYPE_ERROR.code, error);
         }
-        String flag;
+        String fileName;
         synchronized (FileController.class) {
-            flag = System.currentTimeMillis() + "";
+            fileName = UUID.randomUUID().toString().replace("-", "") + "." + extOf(file);
             ThreadUtil.sleep(1L);
         }
-        String fileName = file.getOriginalFilename();
         try {
             if (!FileUtil.isDirectory(filePath)) {
                 FileUtil.mkdir(filePath);
             }
-            // 文件存储形式：时间戳-文件名
-            FileUtil.writeBytes(file.getBytes(), filePath + flag + "-" + fileName);  // ***/manager/files/1697438073596-avatar.png
-            System.out.println(fileName + "--上传成功");
-
+            // 存储形式：随机 UUID + 扩展名，不使用原始文件名
+            FileUtil.writeBytes(file.getBytes(), filePath + fileName);
         } catch (Exception e) {
-            System.err.println(fileName + "--文件上传失败");
+            throw new CustomException(ResultCodeEnum.FILE_UPLOAD_ERROR);
         }
         String http = "http://" + ip + ":" + port + "/files/";
-        return Result.success(http + flag + "-" + fileName);  //  http://localhost:9090/files/1697438073596-avatar.png
+        return Result.success(fileUrl(fileName));
     }
 
     /**
@@ -95,66 +187,61 @@ public class FileController {
      */
     @PostMapping("/editor/upload")
     public Dict editorUpload(MultipartFile file) {
+        requireLogin();
         String error = checkFile(file);
         if (error != null) {
             return Dict.create().set("errno", 1).set("message", error);
         }
-        String flag;
+        String fileName;
         synchronized (FileController.class) {
-            flag = System.currentTimeMillis() + "";
+            fileName = UUID.randomUUID().toString().replace("-", "") + "." + extOf(file);
             ThreadUtil.sleep(1L);
         }
-        String fileName = file.getOriginalFilename();
         try {
             if (!FileUtil.isDirectory(filePath)) {
                 FileUtil.mkdir(filePath);
             }
-            // 文件存储形式：时间戳-文件名
-            FileUtil.writeBytes(file.getBytes(), filePath + flag + "-" + fileName);  // ***/manager/files/1697438073596-avatar.png
-            System.out.println(fileName + "--上传成功");
-
+            FileUtil.writeBytes(file.getBytes(), filePath + fileName);
         } catch (Exception e) {
-            System.err.println(fileName + "--文件上传失败");
+            return Dict.create().set("errno", 1).set("message", "文件上传失败");
         }
         String http = "http://" + ip + ":" + port + "/files/";
-        return Dict.create().set("errno", 0).set("data", CollUtil.newArrayList(Dict.create().set("url", http + flag + "-" + fileName)));
+        return Dict.create().set("errno", 0).set("data", CollUtil.newArrayList(Dict.create().set("url", fileUrl(fileName))));
     }
 
-
     /**
-     * 获取文件
-     *
-     * @param flag
-     * @param response
+     * 获取文件（公开读取，做路径穿越校验）
      */
-    @GetMapping("/{flag}")   //  1697438073596-avatar.png
+    @GetMapping("/{flag}")
     public void avatarPath(@PathVariable String flag, HttpServletResponse response) {
-        OutputStream os;
         try {
-            if (StrUtil.isNotEmpty(flag)) {
-                response.addHeader("Content-Disposition", "attachment;filename=" + URLEncoder.encode(flag, "UTF-8"));
-                response.setContentType("application/octet-stream");
-                byte[] bytes = FileUtil.readBytes(filePath + flag);
-                os = response.getOutputStream();
-                os.write(bytes);
-                os.flush();
-                os.close();
+            File target = safeFile(flag);
+            if (!target.isFile()) {
+                response.setStatus(404);
+                return;
             }
+            response.addHeader("Content-Disposition", "inline;filename=" + URLEncoder.encode(flag, "UTF-8"));
+            response.setContentType(contentTypeOf(flag));
+            byte[] bytes = FileUtil.readBytes(target);
+            OutputStream os = response.getOutputStream();
+            os.write(bytes);
+            os.flush();
+            os.close();
+        } catch (CustomException e) {
+            response.setStatus(400);
         } catch (Exception e) {
-            System.out.println("文件下载失败");
+            response.setStatus(500);
         }
     }
 
     /**
-     * 删除文件
-     *
-     * @param flag
+     * 删除文件（仅管理员）
      */
     @DeleteMapping("/{flag}")
-    public void delFile(@PathVariable String flag) {
-        FileUtil.del(filePath + flag);
-        System.out.println("删除文件" + flag + "成功");
+    public Result delFile(@PathVariable String flag) {
+        requireAdmin();
+        File target = safeFile(flag);
+        FileUtil.del(target);
+        return Result.success();
     }
-
-
 }

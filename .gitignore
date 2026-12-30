@@ -35,3 +35,9 @@ logs/
 # 若一并忽略，新环境导入 SQL 后头像与文章封面会全部断裂。
 !**/files/1697438073596-avatar.png
 !**/files/1744708788527-bingyin.jpg
+
+# ============ 本地工具与审计产物（不入库） ============
+_m2repo/
+_audit/
+.agent-teams/
+.workbuddy/

@@ -4,7 +4,9 @@ import com.example.entity.Account;
 import com.example.entity.Likes;
 import com.example.mapper.LikesMapper;
 import com.example.utils.TokenUtils;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
 
@@ -17,14 +19,23 @@ public class LikesService {
     @Resource
     NotificationService notificationService;
 
+    @Transactional(rollbackFor = Exception.class)
     public void set(Likes likes) {
         Account currentUser = TokenUtils.getCurrentUser();
         likes.setUserId(currentUser.getId());
         Likes dblLikes = likesMapper.selectUserLikes(likes);
         if (dblLikes == null) {
-            likesMapper.insert(likes);
-            // 站内通知
-            notificationService.onLike(likes);
+            try {
+                likesMapper.insert(likes);
+            } catch (DuplicateKeyException e) {
+                // 并发重复点赞，唯一键兜底，幂等返回
+                return;
+            }
+            // 站内通知（失败不影响点赞主流程）
+            try {
+                notificationService.onLike(likes);
+            } catch (Exception ignored) {
+            }
         } else {
             likesMapper.deleteById(dblLikes.getId());
         }

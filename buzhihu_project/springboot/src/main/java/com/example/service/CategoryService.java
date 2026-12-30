@@ -1,11 +1,13 @@
 package com.example.service;
 
 import com.example.entity.Category;
+import com.example.mapper.BlogMapper;
 import com.example.mapper.CategoryMapper;
 import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
 import javax.annotation.Resource;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 /**
@@ -17,6 +19,9 @@ public class CategoryService {
     @Resource
     private CategoryMapper categoryMapper;
 
+    @Resource
+    private BlogMapper blogMapper;
+
     /**
      * 新增
      */
@@ -25,18 +30,21 @@ public class CategoryService {
     }
 
     /**
-     * 删除
+     * 删除（分类被引用时先置空 blog.category_id，避免悬挂）
      */
+    @Transactional(rollbackFor = Exception.class)
     public void deleteById(Integer id) {
+        blogMapper.clearCategory(id);
         categoryMapper.deleteById(id);
     }
 
     /**
      * 批量删除
      */
+    @Transactional(rollbackFor = Exception.class)
     public void deleteBatch(List<Integer> ids) {
         for (Integer id : ids) {
-            categoryMapper.deleteById(id);
+            this.deleteById(id);
         }
     }
 

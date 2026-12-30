@@ -3,7 +3,9 @@ import router from "@/router";
 
 // 创建可一个新的axios对象
 const request = axios.create({
-    baseURL: process.env.VUE_APP_BASEURL,   // 后端的接口地址  ip:port
+    // F-06：生产构建走同源相对路径（部署在反代/同域），避免产物写死本机后端地址；
+    // 开发环境仍使用 .env.development 的 VUE_APP_BASEURL。
+    baseURL: process.env.NODE_ENV === 'production' ? '' : process.env.VUE_APP_BASEURL,   // 后端的接口地址  ip:port
     timeout: 30000                          // 30s请求超时
 })
 
