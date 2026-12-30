@@ -1,4 +1,8 @@
 spring:
+  datasource:
+    # 生产环境强制由环境变量注入数据库账号口令，不继承 application.yml 的本地默认值（root/123456）
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
   flyway:
     enabled: true
     baseline-on-migrate: true

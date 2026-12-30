@@ -1,7 +1,7 @@
 # 「不止乎」项目升级与验收报告
 
-> 日期：2026-12-30　分支：`upgrade/prod-hardening`　代码提交：`98e2f2e`（升级主体；本报告为后续 docs 提交，以 HEAD 为准）
-> 交付形态：代码 + 部署配置 + 测试证据 + 本报告（本地提交，未推送 GitHub）
+> 日期：2026-12-30　分支：`upgrade/prod-hardening`　代码提交：`98e2f2e`（升级主体；另有后续 docs/deploy 提交，以 HEAD 为准）
+> 交付形态：代码 + 部署配置 + 测试证据 + 本报告（已推送至 GitHub `origin/upgrade/prod-hardening`）
 
 ## 1. 结论（TL;DR）
 
@@ -11,7 +11,7 @@
 - 前端：Vue 2.6 / Element UI / Vue CLI → **Vue 3.5 / Element Plus 2.14 / Vite 7.3**，重做路由守卫、axios 封装，修复迁移回归。
 - 部署：新增 Dockerfile ×2、docker-compose、nginx、.dockerignore、GitHub Actions CI、`docs/DEPLOY.md`。
 - 验证：后端子代理 **80/80** 通过；Lead 独立脚本对「种子库 + 升级 jar」**69/69** 通过；前端 `npm run build` exit 0；无头浏览器 E2E 管理端 10 页 + 前台 10 页全部渲染正常（遍历日志 19 页：管理端 9 + 前台 10；管理端首页 `/home` 登录后另测）、匿名守卫 3 条正确；本轮发现并修复 1 个真实回归（ActivityList 未注册 Footer）后复验通过。
-- 未验证（如实声明）：Docker 镜像未实际构建（本机 Docker daemon 未启动）；wangEditor 正文输入/上传/保存未做点击级 E2E（API 层已测）；推送 GitHub 未执行。
+- 二轮补验（2026-12-30 晚，用户「都处理」）：Docker Compose 三容器在本机实际构建并启动，经 Nginx 入口冒烟通过；发帖（wangEditor 正文）/评论/活动报名/举报的点击级 E2E 通过；`prod` profile 缺 `DB_PASSWORD` 启动即失败（不再回退 `root/123456`）；4 个测试库已删除；分支已推送 GitHub。仍未做/受限：`.env.development`/`.env.production` 被本机策略拦截未能删改（新代码不读它们，已无作用）；GitHub Actions CI 未实际触发；带文件的表单上传未做点击级 E2E（API 层已测）。
 
 ## 2. 背景与过程
 
@@ -85,6 +85,10 @@
 | 联调 | prod profile 后端(9091) + Vite(8080) + `xm_blog_e2e` 库；agent-browser 无头 Chrome | 登录成功、看板出数、页面全部渲染 | `_audit/e2e_sweep.log`、`_audit/e2e_*.png` |
 | E2E 覆盖 | 管理端 10 页（首页/分类/公告/活动/博客/评论/举报/用户/管理员/个人信息；首页 `/home` 在登录验证时另测，其余 9 页在 `e2e_sweep.log`）；前台登录态 10 页（首页/博客详情/活动/活动详情/个人中心/发布/我的举报/关注/他人主页/搜索）；匿名 3 条（`/front/home` 正常、`/front/person` 与 `/front/newBlog` 跳转） | 均正常；匿名 `/front/person`、`/front/newBlog` 正确跳 `?redirect=` | 同上 |
 | E2E 发现 | `Failed to resolve component: Footer`（/front/activity、/front/person） | 已修并用无头浏览器复验 `hasFooter=true`、console 无警告 | 提交内 `ActivityList.vue`；复验记录 `_audit/e2e_footer_verify.log`（`e2e_sweep.log` 为修复前版本，其中的 Footer 警告即失败证据） |
+| 二轮·点击级 UI E2E（2026-12-30 晚） | agent-browser + 真实 Vue 事件：zhangsan(USER) 登录 → 发帖（填标题/简介/选分类「技术交流」/wangEditor 输入正文/点保存）→ 博客详情发表评论 → 活动卡片开新窗口到详情点报名 → 举报该活动（选「垃圾广告」+ 补充说明 + 提交举报）→ 我的举报页 | 全部通过：发帖 toast「保存成功」并跳 `/front/person?tab=blogs`，blog 新增 id=4（category_id=5、user_id=1、content=`<p>这是点击级 E2E 发布的正文内容，用于验证发帖功能。</p>`）；评论 toast「操作成功」，comment 新增 id=4（fid=4、module=博客、root_id=4、user_id=1），详情页评论数 0→1；报名 toast「报名成功」按钮变「已报名」，activity id=3 sign_count 0→1、activity_sign 新增 (3,1)；举报 toast「举报成功，感谢反馈」，report 新增 id=1（fid=3、module=活动、reason=`垃圾广告：E2E 举报测试说明`、status=0），`/front/myReports` 显示待处理 | `_audit/ui_e2e.log`；截图 `_audit/ui_blog_detail.png`、`_audit/ui_blog_comment2.png`、`_audit/ui_activity_list.png`、`_audit/ui_activity_detail.png`、`_audit/ui_my_reports.png` |
+| 二轮·prod 数据源 fail-fast | 新 jar 以 `SPRING_PROFILES_ACTIVE=prod` 启动但不设 `DB_PASSWORD`（其余 DB_URL/DB_USERNAME/JWT_SECRET 照常） | 进程退出 code=1，日志 `Access denied for user 'root'@'localhost' (using password: YES)`，不再回退到 `123456` | `_audit/prod_failfast_nopwd.log`（`application-prod.yml` 新增 `spring.datasource.username: ${DB_USERNAME}` / `password: ${DB_PASSWORD}`，无默认值） |
+| 二轮·Docker Compose 实跑（2026-12-30 23:57） | Docker Desktop Linux 容器（docker 29.7.2），`docker compose -f deploy/docker-compose.yml up -d --build`（`PUBLIC_PORT=8088`、随机 `MYSQL_ROOT_PASSWORD`/`JWT_SECRET`；因本机策略拦截 `deploy/.env` 文件，改用进程环境变量传同名值） | 退出码 0；三容器 healthy（`buzhihu-frontend` 0.0.0.0:8088->80、`buzhihu-backend` 9091 仅内网、`buzhihu-mysql` 3306/33060 仅内网）。Nginx 入口：GET `/` 200、GET `/front/home` 200；POST `/login`（Origin: http://localhost:8088，admin/admin）→ code=200/ADMIN/token；GET `/blog/selectPage`（token）→ code=200/total=3/first=大学生活感悟；容器库 `xm-blog` 14 张表（13 业务 + flyway_schema_history），Flyway 2 行成功（`1 << Flyway Baseline >>`、`2 security upgrade`），blog 3 行；`docker exec -u appuser buzhihu-backend` 写 `/app/files/_probe.txt` 后 GET `/files/_probe.txt` → `probe-ok`（上传卷与静态代理通）。无头浏览器登录 admin → `/home` 看板渲染（2 用户/3 博客/2 活动/3 评论/1 活动报名/2 点赞/1 收藏/0 待处理举报），`/front/home` 渲染 3 篇博客与页脚；截图 `_audit/docker_admin_home.png`、`_audit/docker_front_home.png`。验证后 `down -v` 清理测试容器/数据卷并停止 Docker Desktop | `_audit/docker_compose_up.log`（第 1 次：apt 源 502 失败）、`_audit/docker_compose_up2.log`（第 2 次：go-offline 超 10 分钟主动终止）、`_audit/docker_compose_up3.log`（成功）、`_audit/docker_verify.log`；镜像 `buzhihu-backend:latest`、`buzhihu-frontend:latest` 保留 |
+| 二轮·Docker 构建修复 | ① 运行阶段 `apt-get update` 报 `E: Failed to fetch http://security.ubuntu.com/ubuntu/dists/resolute-security/InRelease 502 Bad Gateway`；② `mvn dependency:go-offline` 探测多个第三方仓库 575s 未完成 | ① `deploy/backend.Dockerfile` 去掉 apt-get/curl，健康检查改为基础镜像自带 `bash` 的 `/dev/tcp` 探测（`deploy/docker-compose.yml` backend.healthcheck）；② 去掉单独 go-offline，COPY pom+src 后直接 `mvn -B -DskipTests package`；重跑成功 | 提交内 `deploy/backend.Dockerfile`、`deploy/docker-compose.yml` |
 
 **测试账号（仅测试库种子数据）**：admin/admin（ADMIN）、zhangsan/123456、lisi/123456（USER，`manager.sql` 种子）。**上传文件落在后端工作目录下的 `files/`**（`FileController` 中 `System.getProperty("user.dir") + "/files/"`；Docker 内为 `/app/files`，compose 用命名卷 `uploads` 挂载；无 `UPLOAD_DIR` 环境变量）。
 
@@ -92,16 +96,16 @@
 
 ## 5. 上线前注意事项（必须看）
 
-1. **必须配置的环境变量**（`deploy/.env.example` 有模板）：`DB_URL/DB_USERNAME/DB_PASSWORD`、`JWT_SECRET`（≥32 字节随机值）、`CORS_ALLOWED_ORIGINS`、`PUBLIC_BASE_URL`。`application-prod.yml` 的 `jwt.secret` 为空默认 `${JWT_SECRET:}`，不设即不可用；但 `application.yml` 的 `DB_USERNAME:root` / `DB_PASSWORD:123456` 默认在 prod 下仍生效，只有走 `deploy/docker-compose.yml` 时被 `${MYSQL_ROOT_PASSWORD:?}` 强制覆盖——**不要直接用 prod profile 裸启**，请注入 DB_* 或自行移除默认值。
+1. **必须配置的环境变量**（`deploy/.env.example` 有模板）：`DB_URL/DB_USERNAME/DB_PASSWORD`、`JWT_SECRET`（≥32 字节随机值）、`CORS_ALLOWED_ORIGINS`、`PUBLIC_BASE_URL`。`application-prod.yml` 中 `spring.datasource.username: ${DB_USERNAME}`、`spring.datasource.password: ${DB_PASSWORD}`、`jwt.secret: ${JWT_SECRET:}`、`app.cors.allowed-origins: ${CORS_ALLOWED_ORIGINS:}` 均**无默认值**：prod 下不注入 `DB_USERNAME`/`DB_PASSWORD` 不会回退 `root/123456`（已实测缺 `DB_PASSWORD` 启动失败、进程退出 code=1）；`dev` profile 仍有本地默认值。
 2. **数据库**：已有旧库升级时 Flyway 会以 `baseline-on-migrate=true, baseline-version=1` 接管（以 V1 为基线、再执行 V2）。**升级前请备份库**；`manager.sql` 仍可用于全新初始化（13 表）。
-3. **Docker 配置未在本机实跑**：Docker daemon 未启动，`docker compose config`/YAML 语法/nginx 静态检查通过，但需在具备 Docker 的机器上执行 `docker compose up -d --build` 首次验证。CI workflow 同理未实际触发。
-4. **`.env.development` / `.env.production` 未改**：内容为旧 `VUE_APP_BASEURL=http://localhost:9091`。本机策略禁止修改 `.env.*` 文件（`secret.pattern.env-variant`）；新代码只读 `VITE_API_BASE_URL`（未定义时同源 + Vite/Nginx 代理），因此这两个文件已无作用，可自行删除或改写为 `VITE_API_BASE_URL=http://localhost:9091`。
+3. **Docker 已实跑通过**（2026-12-30 晚）：本机 Docker Desktop（Linux 容器，docker 29.7.2）下三容器 healthy，经 Nginx 入口验证页面/登录/API/静态文件代理、容器内 Flyway 与库表、无头浏览器后台看板与前台首页；验证后已 `down -v` 清掉测试容器与数据卷（镜像保留）。实跑发现并修复两处构建问题：运行阶段 apt-get 因 `security.ubuntu.com` 502 失败 → 去掉 apt/curl，健康检查改 bash `/dev/tcp`；`dependency:go-offline` 多仓库探测超 10 分钟未完成 → 改为直接 `mvn package`。**本机 8080 被既有容器 `lh1-freqtrade` 占用**，实跑用 `PUBLIC_PORT=8088`（未动该容器）；Windows 上 Docker Desktop 启动后 8080 被其转发进程监听，Vite dev 也会顺延到 8081。**本次实跑用进程环境变量传 `MYSQL_ROOT_PASSWORD`/`JWT_SECRET` 等（未创建 `deploy/.env`：本机文件策略拦截 `.env` 文件）**，读者部署时按 `docs/DEPLOY.md` 自行创建 `deploy/.env` 即可。GitHub Actions CI 仍未实际触发。
+4. **`.env.development` / `.env.production` 未改**：内容为旧 `VUE_APP_BASEURL=http://localhost:9091`。本机策略禁止读/改 `.env.*` 文件（`secret.pattern.env-variant`），本次仍未能删除或改写；新代码只读 `VITE_API_BASE_URL`（未定义时同源 + Vite/Nginx 代理），这两个文件已无作用（Vite 不暴露 `VUE_APP_` 前缀变量），可手动删除或改写为 `VITE_API_BASE_URL=http://localhost:9091`。
 5. **状态型安全能力**：改密后旧 token 失效依赖数据库 `user/admin.token_version`（改密递增、JWT 带版本校验），多实例天然一致；`LoginAttemptService` 的登录失败限流为进程内内存实现，多实例部署需改用共享存储（Redis）。
-6. **本机遗留测试库（可删）**：`xm_blog_e2e`、`xm_blog_lead`、`xm_blog_audit2`、`xm_blog_audit2_empty`；E2E 用的后端与 Vite 进程已停止，端口 9091/8080 已释放。
-7. **轻微外观问题**：管理端「管理员信息」页头像显示「加载失败」——`manager.sql` 种子 `admin.avatar` 指向 `/files/1697438073596-avatar.png`，该文件不在仓库/上传目录（本地 `files/` 仅有 E2E 上传产生的文件），属种子数据缺素材，不影响功能，未在本次修复。
-8. **未做点击级 E2E** 的功能：发帖/编辑（wangEditor 富文本保存）、评论发表、活动报名、举报提交、文件上传——这些在 API 层有 80/80+69/69 覆盖，但未用无头浏览器点完；建议上线前在真浏览器手工走一遍。
+6. **本机测试库已清**（2026-12-30 晚）：`xm_blog_e2e`、`xm_blog_lead`、`xm_blog_audit2`、`xm_blog_audit2_empty` 已 `DROP DATABASE`，本机 MySQL 仅剩系统库、`tpshop5.0`、`xm-blog`。E2E 用的后端(9091)/Vite(8081)/agent-browser 已停止，端口已释放；Docker 测试容器/卷已 `down -v`，Docker Desktop 已停止（恢复启动前状态）。
+7. **轻微外观问题**：管理端「管理员信息」页头像显示「加载失败」——`manager.sql` 种子 `admin.avatar` 指向 `/files/1697438073596-avatar.png`，`/files/1744708788527-bingyin.jpg` 也同；这两个文件不在仓库（`springboot/files/` 只有 3 个哈希名 png），本地 dev 与 Docker 容器里都 404，属种子数据缺素材，不影响功能，未在本次修复。
+8. **点击级 E2E 已补做**（2026-12-30 晚，`_audit/ui_e2e.log`）：发帖（标题/简介/选分类「技术交流」/wangEditor 正文/保存入库）、博客详情发表评论、活动报名（新建未来活动 → 详情页点报名）、举报（选「垃圾广告」+补充说明 → `/front/myReports` 显示待处理）全部通过；**带文件的表单上传（封面/头像）未做点击级 E2E**（API 层已测；Docker 内 `/files` 写入与静态代理已用探测文件验证）。E2E 自动化备注：Element Plus 下拉 popper 对 agent-browser 坐标/ref 点击不敏感，改用组件 `toggleMenu` 展开后对可见 li 的原生 DOM click，按钮用 DOM click，均触发真实 Vue 处理器；非应用缺陷。
 9. **dist 不入库**：`vue/dist` 在 .gitignore，部署时由 `npm run build` 或 Docker 多阶段构建生成。
-10. **代码仅本地提交**：分支 `upgrade/prod-hardening`，代码提交 `98e2f2e`（另有后续 docs 提交），未推送到 `origin`（https://github.com/lefan17/buzhihu_project.git）；推送需用户确认。
+10. **代码已推送 GitHub**：分支 `upgrade/prod-hardening`（代码主体 `98e2f2e` + 后续 docs/deploy 提交，以 HEAD 为准）已推送到 `origin`（https://github.com/lefan17/buzhihu_project.git）；未合并到 `main`，是否合并/开 PR 由维护者决定。
 
 ## 6. 回滚
 

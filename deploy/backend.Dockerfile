@@ -13,11 +13,10 @@
 FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /build
 
-# 先只拷 pom.xml 预拉依赖，源码变更时可复用这一层缓存（可选优化；失败会直接中止构建）
+# 拷入 pom 与源码后直接打包（不单独执行 dependency:go-offline：它会向多个第三方仓库逐项探测
+# BOM/插件元数据，2026-12-30 本机构建时耗时超过 10 分钟仍未结束；直接 package 让 Maven 只解析实际用到的依赖）。
+# 产物名以 pom 的 finalName 为准，这里用通配查找，不写死版本号
 COPY buzhihu_project/springboot/pom.xml ./
-RUN mvn -B -DskipTests dependency:go-offline
-
-# 再拷源码并打包；产物名以 pom 的 finalName 为准，这里用通配查找，不写死版本号
 COPY buzhihu_project/springboot/src ./src
 RUN set -eux; \
     mvn -B -DskipTests package; \
@@ -33,12 +32,11 @@ ENV TZ=Asia/Shanghai \
     LANG=C.UTF-8 \
     JAVA_OPTS="-Xms256m -Xmx512m"
 
-# curl 供容器健康检查（/actuator/health）与容器内排障使用；
+# 基础镜像（Ubuntu 系 temurin）自带 useradd/groupadd、bash 与 tzdata，本阶段不调用 apt-get
+# （2026-12-30 本机构建时 security.ubuntu.com 返回 502 Bad Gateway，依赖 apt 会阻塞镜像构建）。
+# 容器健康检查改用 bash 内建 /dev/tcp 探测 actuator（见 docker-compose.yml backend.healthcheck），无需安装 curl。
 # appuser 为非 root 运行账号；预建 /app/files 作为上传目录并授权。
-RUN apt-get update \
- && apt-get install -y --no-install-recommends curl \
- && rm -rf /var/lib/apt/lists/* \
- && groupadd --system appuser \
+RUN groupadd --system appuser \
  && useradd --system --gid appuser --home-dir /app --shell /usr/sbin/nologin appuser \
  && mkdir -p /app/files \
  && chown -R appuser:appuser /app

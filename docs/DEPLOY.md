@@ -2,7 +2,7 @@
 
 > 适用版本：后端 Spring Boot 3.5.16 / Java 17，前端 Vue 3 + Vite，数据库 MySQL 8.4 (LTS)。
 > 本文档所有命令均在**仓库根目录**（`buzhihu_project`，即 Git 根 / 含 `deploy/` 与 `manager.sql` 的那一层）执行。
-> 文中的部署物均经过 `docker compose config` 与 YAML / Nginx 配置静态核对；**镜像构建与容器启动尚未在本机实测**（本机 Docker 守护进程未运行），首次上线请按第 9 节冒烟清单逐项确认。
+> 文中的部署物均经过 `docker compose config` 与 YAML / Nginx 配置静态核对；**三容器（mysql 8.4 / backend / frontend）已在本机 Docker Desktop（Linux 容器）用 `docker compose -f deploy/docker-compose.yml up -d --build` 实际构建并启动**，首次启动后经 Nginx 入口完成登录、看板、静态资源与 API 反代冒烟（证据见 `docs/UPGRADE_REPORT.md` 第 4 节与 `_audit/docker_compose_up.log`、`_audit/docker_verify.log`）。
 
 ## 1. 部署架构
 
@@ -24,7 +24,7 @@ mysql 容器（mysql:8.4）  ◄─ 数据卷 buzhihu_mysql_data；首次初始�
 
 | 文件 | 作用 |
 |---|---|
-| `deploy/backend.Dockerfile` | 多阶段：`maven:3.9-eclipse-temurin-17` 构建 fat jar → `eclipse-temurin:17-jre` 运行；非 root；`JAVA_OPTS` 可注入；安装 `curl` 供健康检查 |
+| `deploy/backend.Dockerfile` | 多阶段：`maven:3.9-eclipse-temurin-17` 构建 fat jar → `eclipse-temurin:17-jre` 运行；非 root；`JAVA_OPTS` 可注入；运行阶段不调用 `apt-get`（无 curl 安装），健康检查用基础镜像自带 `bash` 的 `/dev/tcp` 内建探测 |
 | `deploy/frontend.Dockerfile` | 多阶段：`node:20-alpine` 执行 `npm ci` + `npm run build` → `nginx:1.27-alpine` 托管 `dist/` 与反代配置 |
 | `deploy/nginx.conf` | SPA history 路由、API 前缀分流、`/login`/`/register` 按方法分流、缓存、gzip、安全头 |
 | `deploy/docker-compose.yml` | `mysql` + `backend` + `frontend` 三服务编排（Compose v2，无 `version` 字段） |
@@ -51,7 +51,7 @@ mysql 容器（mysql:8.4）  ◄─ 数据卷 buzhihu_mysql_data；首次初始�
 说明：
 
 - `application.yml` 的占位写法：`${DB_URL:...}`、`${DB_USERNAME:root}`、`${DB_PASSWORD:123456}`、`${SPRING_PROFILES_ACTIVE:dev}`、`${JWT_SECRET:dev-only-change-me-please-32bytes-min}`、`${CORS_ALLOWED_ORIGINS:*}`。这些默认值只在 dev 生效。
-- `application-prod.yml` 中 `jwt.secret: ${JWT_SECRET:}`、`app.cors.allowed-origins: ${CORS_ALLOWED_ORIGINS:}` **无默认值**；`SPRING_PROFILES_ACTIVE=prod` 时缺少必填变量会启动失败（符合预期）。
+- `application-prod.yml` 中 `spring.datasource.username: ${DB_USERNAME}`、`spring.datasource.password: ${DB_PASSWORD}`、`jwt.secret: ${JWT_SECRET:}`、`app.cors.allowed-origins: ${CORS_ALLOWED_ORIGINS:}` **均无默认值**；`SPRING_PROFILES_ACTIVE=prod` 时缺少 `DB_USERNAME`/`DB_PASSWORD` 不会继承 `application.yml` 的 `root/123456`（已实测：不设 `DB_PASSWORD` 裸启 prod，MySQL 报 `Access denied for user 'root'@'localhost'` 且进程退出 code=1），缺少必填变量即启动失败（符合预期）。
 - Compose 中 `${VAR:?提示}` 表示必填：`MYSQL_ROOT_PASSWORD`、`JWT_SECRET`（`DB_PASSWORD` 复用 `MYSQL_ROOT_PASSWORD`）。没准备 `deploy/.env` 时 `docker compose` 会直接报错并指出变量名。
 - `deploy/.env.example` 里 `JWT_SECRET` 的占位值 `please-change-me` 故意不足 32 位：复制模板后若忘记替换，后端会启动失败（fail-fast），不会带着公开占位密钥上线；务必用 `openssl rand -base64 48` 生成真随机值。
 - `DB_USERNAME` 可选覆盖为最小权限账号（需先在 MySQL 中手工创建，仅授予 `xm-blog.*` 的 DML 权限）；默认用 root 以便一键启动。
@@ -68,7 +68,8 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps
 
 - 首次启动顺序：`mysql` 初始化（建库 `xm-blog` → 导入 `manager.sql` 13 张表 + 种子数据）→ 健康后 `backend` 启动（Flyway 迁移 → 监听 9091）→ `/actuator/health` 变 `UP` → 健康后 `frontend` 启动（Nginx 80，映射到宿主机 `PUBLIC_PORT`）。
 - 访问 `http://<宿主机IP>:<PUBLIC_PORT>`。
-- **不要**在仓库里提交 `deploy/.env`；当前根 `.gitignore` 尚未包含 `deploy/.env` 规则，创建后请避免 `git add -A`，并建议维护者补上 `.gitignore` 规则（本次升级未改 `.gitignore`）。
+- **不要**在仓库里提交 `deploy/.env`；根 `.gitignore` 已包含 `deploy/.env`、`.env`、`.env.local`（与 `*.bak-*`）规则。
+- **端口冲突提醒（Windows）**：Docker Desktop 自身的后台进程 `com.docker.backend.exe` 会监听 `8080`（uvicorn），此时 compose 默认的 `PUBLIC_PORT=8080` 会端口冲突且 Vite dev server 也会顺延到 8081。遇到时在 `deploy/.env` 里设置 `PUBLIC_PORT=8088`（或其他空闲端口）；`CORS_ALLOWED_ORIGINS` 不设置时 compose 默认值会跟随 `PUBLIC_PORT`（`http://localhost:${PUBLIC_PORT:-8080}`），若显式设置了 `CORS_ALLOWED_ORIGINS` 请同步改成新端口，否则经 Nginx 同源入口的 POST 会被 Spring CORS 判 403。
 - 仅校验配置、不启动容器：`docker compose -f deploy/docker-compose.yml --env-file deploy/.env.example config`（不需要 Docker 守护进程，返回 0 即语法与插值通过）。
 - 停止：`docker compose -f deploy/docker-compose.yml --env-file deploy/.env down`（保留数据卷）；`down -v` 会连同数据库与上传卷一起删除。
 
@@ -194,7 +195,7 @@ docker run --rm -v buzhihu_uploads:/data -v "$PWD/backup":/backup alpine tar xzf
 - 查看日志：`docker compose -f deploy/docker-compose.yml --env-file deploy/.env logs -f backend`（或 `mysql` / `frontend`）。
 - 健康检查：
   - mysql：`mysqladmin ping`（通过 `MYSQL_PWD` 环境变量传密码）；
-  - backend：`curl -fsS http://127.0.0.1:9091/actuator/health`（依赖 `spring-boot-starter-actuator`，仅暴露 `health` 且 `show-details: never`，免 JWT）；
+  - backend：`bash -c 'exec 3<>/dev/tcp/127.0.0.1/9091 && printf "GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n" >&3 && grep -q "\"status\":\"UP\"" <&3'`（依赖 `spring-boot-starter-actuator`，仅暴露 `health` 且 `show-details: never`，免 JWT）；
   - frontend：`wget -q -O /dev/null http://127.0.0.1/`（BusyBox wget）。
 - 外部探活：`curl -fsS http://<宿主机IP>:<PUBLIC_PORT>/` 返回 200 即前端可用；后端端口不对外，需经内网或 `docker exec` 检查。
 - 关键指标建议：容器健康状态、磁盘占用（`mysql_data`、`uploads` 卷）、5xx 比例、登录失败次数；生产可再接入外部 Uptime 与日志采集。
