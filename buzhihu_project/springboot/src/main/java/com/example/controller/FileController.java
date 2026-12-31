@@ -146,7 +146,9 @@ public class FileController {
      * 把 flag 解析为受控目录下的真实路径，阻断 ../ 路径穿越。
      */
     private File safeFile(String flag) {
-        if (StrUtil.isEmpty(flag)) {
+        // 合法文件名只可能是随机 hex + 扩展名（单段），任何路径分隔符、..、绝对路径一律拒绝；
+        // 不依赖各操作系统对「绝对路径子节点」的不同处理，保证 Linux/Windows 行为一致。
+        if (StrUtil.isEmpty(flag) || flag.contains("/") || flag.contains("\\") || flag.contains("..")) {
             throw new CustomException(ResultCodeEnum.PARAM_ERROR);
         }
         File base = new File(uploadDir());
