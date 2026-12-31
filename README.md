@@ -123,7 +123,7 @@ cd buzhihu_project/springboot
 mvn spring-boot:run
 ```
 
-> - 需要 JDK 17（`java -version`、`JAVA_HOME` 指向 17）与 Maven 3.9+。也可以先 `mvn -B verify`（运行 27 个测试类 / 310 项测试并打包；仅打包可加 `-DskipTests`），再从工程根（`buzhihu_project/`，含 `files/` 的那层）启动：`java -jar springboot/target/*.jar`（最终 jar 名以 `pom.xml` 的 `finalName` 为准，故用通配）。
+> - 需要 JDK 17（`java -version`、`JAVA_HOME` 指向 17）与 Maven 3.9+。也可以先 `mvn -B verify`（运行 31 个测试类 / 330 项测试并打包；仅打包可加 `-DskipTests`），再从工程根（`buzhihu_project/`，含 `files/` 的那层）启动：`java -jar springboot/target/*.jar`（最终 jar 名以 `pom.xml` 的 `finalName` 为准，故用通配）。
 > - **上传/读取目录**：默认是「后端工作目录/files」，可用 `UPLOAD_DIR`（对应 `app.upload-dir`）覆盖。`mvn spring-boot:run` 已由 `pom.xml` 的 `spring-boot-maven-plugin` 固定以工程根为工作目录，因此 `manager.sql` 种子引用的 `/files/1697438073596-avatar.png`、`/files/1744708788527-bingyin.jpg`（在 `buzhihu_project/files/`）可直接访问，新上传的图片也落在该目录；若从其它目录直接 `java -jar` 启动，请把 `UPLOAD_DIR` 指向 `buzhihu_project/files` 或先切到工程根。
 
 **3. 启动前端**（端口 8080，浏览器访问 <http://localhost:8080>）
@@ -156,7 +156,7 @@ npm run dev
 | 变量 | 说明 | dev 默认值 | prod 要求 |
 |---|---|---|---|
 | `SPRING_PROFILES_ACTIVE` | 激活的 profile（`dev` / `prod`） | `dev` | `prod` |
-| `DB_URL` | JDBC 连接串 | `jdbc:mysql://localhost:3306/xm-blog?useUnicode=true&characterEncoding=utf-8&allowMultiQueries=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai` | **必须显式配置**：`application-prod.yml` 未覆盖 `spring.datasource.url`，不设置会回退 `application.yml` 的 `localhost:3306` 本地默认（容器/生产连不上） |
+| `DB_URL` | JDBC 连接串 | `jdbc:mysql://localhost:3306/xm-blog?useUnicode=true&characterEncoding=utf-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai`（仅本地 dev，已移除 `allowMultiQueries`） | **必须显式配置**：`application-prod.yml` 未覆盖 `spring.datasource.url`，不设置会回退 `application.yml` 的 `localhost:3306` 本地默认（容器/生产连不上）；生产必须启用 TLS（推荐 `sslMode=VERIFY_CA&trustCertificateKeyStoreUrl=...` 并提供 truststore，或 `sslMode=REQUIRED`），**不要**开启 `allowMultiQueries=true` |
 | `DB_USERNAME` | 数据库账号 | `root` | **必填**（无默认值，缺失拒绝启动） |
 | `DB_PASSWORD` | 数据库密码 | `123456` | **必填**（无默认值，缺失拒绝启动）；Docker Compose 下由必填的 `MYSQL_ROOT_PASSWORD` 注入 |
 | `JWT_SECRET` | JWT 签名密钥 | dev 内置开发用默认串 | **必填**，≥ 32 字节随机串（`openssl rand -base64 48`），缺失、过短或命中弱口令/历史默认特征拒绝启动 |
@@ -207,6 +207,8 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml --e
 > - **生产不自动导入种子数据**：`docker-compose.yml` 不再挂载 `manager.sql`，空库只由 Flyway 执行 V1→V3，因此没有 `admin/admin`、`zhangsan/123456` 等演示账号；首次部署需自行初始化管理员账号。**本地演示**用 `-f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml up -d --build` 挂回种子脚本（dev 覆盖文件同时设置 `SPRING_FLYWAY_BASELINE_VERSION=3`，因为更新后的 `manager.sql` 已是 V3 全量快照）。
 > - **数据卷说明**：`docker-compose.dev.yml` 的 `manager.sql` 初始化只在 `mysql_data` 为空时执行；已有数据卷重跑 `up` 不会重复导入。想重新初始化可 `docker compose ... down -v`（会删除数据库与上传文件，慎用）。
 > - **可信代理（`TRUSTED_PROXIES`）**：Compose 中 backend 位于 frontend Nginx 之后。默认 `TRUSTED_PROXIES` 为空 = 不信任 `X-Forwarded-For`/`X-Real-IP`，后端只能看到 Nginx 容器地址，所有请求共享同一登录限流键；需按真实客户端 IP 限流时，将 `TRUSTED_PROXIES` 设为 Nginx 的 IP（逗号分隔；当前实现为精确匹配，不支持 CIDR）。`nginx.conf` 已透传 `X-Real-IP` 与 `X-Forwarded-For`。
+> - **数据库连接加固（JDBC）**：`deploy/docker-compose.yml` 的 `DB_URL` 已移除 `allowMultiQueries`（后端 SQL 均为单语句），默认 `sslMode=REQUIRED`（MySQL 8.4 镜像自签证书，加密容器内网链路但不校验证书）；对接托管/外部 MySQL 时在 `DB_URL` 中改为 `sslMode=VERIFY_CA&trustCertificateKeyStoreUrl=...`（挂载 truststore，按需 `trustCertificateKeyStorePassword`），任何环境都不要重新开启 `allowMultiQueries`。本地 `application.yml` 默认串仅保留 `useSSL=false` 供免证书的本地开发使用。
+> - **容器加固**：三服务均设 `security_opt: ["no-new-privileges:true"]` 与 `mem_limit`/`pids_limit`（mysql 1g/512、backend 1g/256、frontend 128m/128，保守经验值未压测）；`backend` 以非 root `appuser` 运行并 `cap_drop: ["ALL"]`；`frontend`（Nginx 绑定 80，master root 启动后降权）`cap_drop: ["ALL"]` 仅加回 `CHOWN`/`SETGID`/`SETUID`/`NET_BIND_SERVICE`；`mysql` 保留官方入口脚本所需权限、不做 `cap_drop`；未启用 `read_only`（Nginx 入口脚本与缓存/pid 仍需可写路径）。
 > - **单镜像构建**（可选，在仓库根执行）：
 >   `docker build -f deploy/backend.Dockerfile -t buzhihu-backend:latest .`
 >   `docker build -f deploy/frontend.Dockerfile -t buzhihu-frontend:latest .`
@@ -258,10 +260,11 @@ docker run --rm -v buzhihu_uploads:/data -v "$PWD/backup":/backup alpine tar xzf
 - **密码**：新密码 BCrypt 加盐存储；历史 MD5 密文在登录成功后自动升级为 BCrypt；注册要求用户名 3–20 位字母/数字/下划线，密码 8–32 位且同时含字母和数字。
 - **输入校验与 XSS**：注册/博客/评论/活动等使用 DTO 校验；博客正文与评论入库前经 jsoup 白名单消毒（评论限长 1000 字符）。
 - **上传**：仅允许图片扩展名 `jpg/jpeg/png/gif/webp/bmp`，并校验文件头魔数；单文件 ≤ 20MB；Nginx `client_max_body_size 21m` 与后端 20MB 对齐；上传目录挂持久卷，生产建议再加对象存储/内容安全。
-- **分页与限流**：分页 `pageSize` 上限 50；登录失败限流（进程内内存计数，重启清零、多实例不共享）。
+- **分页与限流**：分页 `pageSize` 上限 50；登录失败限流（进程内内存计数，重启清零、多实例不共享）；Nginx 对 `POST /login`、`POST /register` 另做按客户端 IP 限流（10r/s、`burst=20 nodelay`，超限 429，GET 页面与静态资源不受影响）。
 - **跨域**：`app.cors.allowed-origins`（环境变量 `CORS_ALLOWED_ORIGINS`，逗号分隔）——dev 的 `application.yml` 默认 `*`；prod 的 `application-prod.yml` 默认空，必须由 `CORS_ALLOWED_ORIGINS` 注入实际前端来源；为空时不放行任何跨域请求。同域反代部署下浏览器请求同源，不触发跨域校验。
-- **生产配置**：`prod` profile 不提供默认数据库账号/口令与 JWT 密钥（`DB_USERNAME`/`DB_PASSWORD`/`JWT_SECRET` 缺失或 JWT 不合规拒绝启动），关闭 MyBatis SQL stdout 打印，仅暴露 Actuator `health`（且 Nginx 默认不对外暴露 `/actuator`）；`DB_URL` 未被 `application-prod.yml` 覆盖，必须显式配置（否则回退 `application.yml` 的本地 `localhost:3306` 默认）。
-- **Nginx**：`X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`、`Referrer-Policy: no-referrer` 默认开启；CSP 以注释形式给出（wangEditor/Element Plus 需内联样式，确认无违规后再启用）；`server_tokens off`。
+- **生产配置**：`prod` profile 不提供默认数据库账号/口令与 JWT 密钥（`DB_USERNAME`/`DB_PASSWORD`/`JWT_SECRET` 缺失或 JWT 不合规拒绝启动），关闭 MyBatis SQL stdout 打印，仅暴露 Actuator `health`（且 Nginx 默认不对外暴露 `/actuator`）；`DB_URL` 未被 `application-prod.yml` 覆盖，必须显式配置（否则回退 `application.yml` 的本地 `localhost:3306` 默认），生产应使用 TLS（`sslMode=VERIFY_CA&trustCertificateKeyStoreUrl=...` 或 `sslMode=REQUIRED`）且不要开启 `allowMultiQueries`；本地 `application.yml` 默认串已移除 `allowMultiQueries`、保留 `useSSL=false` 仅用于本地。
+- **Nginx**：`X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`、`Referrer-Policy: no-referrer` 默认开启；`POST /login`、`POST /register` 按 `$binary_remote_addr` 限流（`limit_req_zone` 10r/s，`burst=20 nodelay`，超限 429）；CSP 以注释形式给出（含保守 Report-Only 建议；wangEditor/Element Plus 需内联样式，确认无违规后再启用）；HSTS 只在 HTTPS 有意义，容器 Nginx 仅监听 HTTP 80，故以注释给出，应在终止 TLS 的 SLB/宿主 Nginx 上下发；`server_tokens off`。
+- **容器加固**：Compose 三服务均 `no-new-privileges:true` 并设 `mem_limit`/`pids_limit`；`backend` 非 root + `cap_drop: ALL`，`frontend` 仅保留 Nginx 启动所需 `CHOWN/SETGID/SETUID/NET_BIND_SERVICE`，`mysql` 不做 `cap_drop`。
 - **密钥管理**：`deploy/.env` 属敏感文件，不要提交到 git、不要外发；本模板只放占位值。
 
 **已知限制**
@@ -271,16 +274,17 @@ docker run --rm -v buzhihu_uploads:/data -v "$PWD/backup":/backup alpine tar xzf
 - 无自助找回密码（仅登录后修改密码或管理员处理）；登录限流为进程内内存实现（重启清零、多实例不共享），上多实例前需迁 Redis。
 - 登录**不设图形验证码**：前端不再做本地假校验，仅依赖服务端账号+IP 失败限流（15 分钟内失败 5 次锁定 15 分钟）；如需验证码须由后端生成并校验（见检测报告 P1-9）。
 - 上传文件存本地磁盘卷（`buzhihu_uploads`），未接对象存储；前端文件历史路径 `/files/**` 由后端直出。
-- 前端 CSP 默认未启用；HTTPS 需自行在前置 SLB 或宿主 Nginx 终止 TLS。
-- 后端已有自动化测试：`src/test` 下 27 个测试类、310 项测试（JUnit 5 + Mockito），`mvn test` 可跑，CI 运行 `mvn -B verify`；前端暂无自动化测试脚本，以 `npm run build` 与接口冒烟回归为主。
+- 前端 CSP 默认未启用；HSTS 仅在 HTTPS 有效（由前置 SLB 或宿主 Nginx 的 HTTPS server 下发）；HTTPS 需自行在前置 SLB 或宿主 Nginx 终止 TLS。
+- 后端已有自动化测试：`src/test` 下 31 个测试类、330 项测试（JUnit 5 + Mockito），`mvn test` 可跑，CI 运行 `mvn -B verify`；前端暂无自动化测试脚本，以 `npm run build` 与接口冒烟回归为主。
 
 ## ✅ 测试与 CI
 
 - **CI**：[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)，在 push 到 `main` / `upgrade/prod-hardening` 及 `pull_request` 到 `main` 时触发：
-  - `backend`：JDK 17（temurin）+ Maven 缓存，在 `buzhihu_project/springboot` 下执行 `mvn -B verify`（先运行 27 个测试类 / 310 项测试，再打包可执行 jar），并上传 `target/*.jar` 产物；
+  - `backend`：JDK 17（temurin）+ Maven 缓存，在 `buzhihu_project/springboot` 下执行 `mvn -B verify`（先运行 31 个测试类 / 330 项测试，再打包可执行 jar），并上传 `target/*.jar` 产物；
   - `frontend`：Node 20 + npm 缓存，在 `buzhihu_project/vue` 下执行 `npm ci --no-audit --no-fund`、`npm run build`（Vite → `dist/`），并上传 `dist` 产物。
+  - `deploy-config`：用占位环境变量分别执行 `docker compose -f deploy/docker-compose.yml config -q` 与叠加 `-f deploy/docker-compose.dev.yml` 的 `config -q`，静态校验 Compose 配置（不启动容器、不构建镜像、不需要 Docker 守护进程）。
 - 徽章见页面顶部（`main` 分支 CI 状态）。
-- 后端测试现状：27 个测试类、310 项测试（JUnit 5 + Mockito；`src/test`），最近一次本地结果为 `Tests run: 310, Failures: 0, Errors: 0, Skipped: 0`。
+- 后端测试现状：31 个测试类、330 项测试（JUnit 5 + Mockito；`src/test`），最近一次本地结果为 `Tests run: 330, Failures: 0, Errors: 0, Skipped: 0`。
 - **本地验证命令**：
   ```bash
   # 后端（运行全部测试并打包；只跑测试可用 mvn -B test）
@@ -298,8 +302,8 @@ docker run --rm -v buzhihu_uploads:/data -v "$PWD/backup":/backup alpine tar xzf
 - [x] 安全加固：JWT 仅 Header、改密失效旧 token、BCrypt、DTO 校验、上传白名单与 20MB 上限、分页上限、CORS 白名单、prod 关闭 SQL 打印
 - [x] 数据库迁移 Flyway 化（V1 基线 / V2 安全升级 / V3 审计加固索引）
 - [x] Docker 化部署（`deploy/` 多阶段 Dockerfile、Nginx 分流、Compose 一键启动）
-- [x] GitHub Actions CI（后端测试+打包 + 前端构建）
-- [x] 后端单元/切片测试（27 个测试类 / 310 项；`mvn test` 可跑，CI 执行 `mvn -B verify`）
+- [x] GitHub Actions CI（后端测试+打包 + 前端构建 + Compose 配置校验）
+- [x] 后端单元/切片测试（31 个测试类 / 330 项；`mvn test` 可跑，CI 执行 `mvn -B verify`）
 - [ ] 全文搜索（目前为 LIKE 模糊匹配）、@ 提及通知、找回密码、对象存储等（见「规划方向」）
 
 详细的问题排查与架构决策过程见 [`项目体检报告.md`](./项目体检报告.md)，部署运维细节见 [`docs/DEPLOY.md`](./docs/DEPLOY.md)。

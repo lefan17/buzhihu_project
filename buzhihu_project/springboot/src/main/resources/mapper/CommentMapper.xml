@@ -49,6 +49,24 @@
         where id = #{id}
     </select>
 
+    <!-- P2-3：一次取出多个根评论下的全部回复（与原 selectAll(rootId) 同列/同排序），替代逐条查询 -->
+    <select id="selectByRootIds" resultType="com.example.entity.Comment">
+        select
+        comment.*, user.name as userName, user.avatar as avatar, u2.name as replyUser
+        from comment
+        left join user
+        on comment.user_id = user.id
+        left join comment c2
+        on comment.pid = c2.id
+        left join user u2
+        on c2.user_id = u2.id
+        where comment.root_id in
+        <foreach collection="rootIds" item="rootId" open="(" separator="," close=")">
+            #{rootId}
+        </foreach>
+        order by comment.id desc
+    </select>
+
     <delete id="deleteById">
         delete from comment
         where  id = #{id}

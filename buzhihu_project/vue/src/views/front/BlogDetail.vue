@@ -125,7 +125,44 @@ import Footer from "@/components/Footer";
 import Comment from "@/components/Comment";
 import defaultAvatar from '@/assets/imgs/default-avatar.svg'
 import { parseTags } from '@/utils/format'
-import hljs from 'highlight.js'
+import hljs from 'highlight.js/lib/core'
+// 按需注册常用语言，避免全量引入 highlight.js 导致详情页包体过大；
+// 覆盖 wangEditor 代码块下拉提供的全部语言，并补充 JSON/YAML/properties 等常用语言
+import javascript from 'highlight.js/lib/languages/javascript'
+import typescript from 'highlight.js/lib/languages/typescript'
+import java from 'highlight.js/lib/languages/java'
+import xml from 'highlight.js/lib/languages/xml'
+import css from 'highlight.js/lib/languages/css'
+import json from 'highlight.js/lib/languages/json'
+import yaml from 'highlight.js/lib/languages/yaml'
+import properties from 'highlight.js/lib/languages/properties'
+import bash from 'highlight.js/lib/languages/bash'
+import shell from 'highlight.js/lib/languages/shell'
+import sql from 'highlight.js/lib/languages/sql'
+import python from 'highlight.js/lib/languages/python'
+import markdown from 'highlight.js/lib/languages/markdown'
+import go from 'highlight.js/lib/languages/go'
+import php from 'highlight.js/lib/languages/php'
+import c from 'highlight.js/lib/languages/c'
+import cpp from 'highlight.js/lib/languages/cpp'
+import csharp from 'highlight.js/lib/languages/csharp'
+import vbnet from 'highlight.js/lib/languages/vbnet'
+import ruby from 'highlight.js/lib/languages/ruby'
+import swift from 'highlight.js/lib/languages/swift'
+import lua from 'highlight.js/lib/languages/lua'
+import groovy from 'highlight.js/lib/languages/groovy'
+import plaintext from 'highlight.js/lib/languages/plaintext'
+
+const languages = {
+  javascript, typescript, java, xml, css, json, yaml, properties,
+  bash, shell, sql, python, markdown, go, php, c, cpp, csharp,
+  vbnet, ruby, swift, lua, groovy, plaintext
+}
+for (const [name, language] of Object.entries(languages)) {
+  hljs.registerLanguage(name, language)
+}
+// wangEditor 的 Visual Basic 语言标记为 language-visual-basic，而 highlight.js 的 vbnet 只自带 vb 别名
+hljs.registerAliases(['visual-basic', 'vb.net'], {languageName: 'vbnet'})
 
 
 export default {
@@ -140,9 +177,6 @@ export default {
       blog: {},
       tagsArr: [],
       recommendList: [],
-      commentCount: 0,
-      commentContent: '',
-      commentList: [],
       user: JSON.parse(localStorage.getItem('xm-user') || '{}'),
       following: false,
       reportVisible: false,

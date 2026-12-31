@@ -10,6 +10,7 @@ import com.example.mapper.*;
 import com.example.utils.TokenUtils;
 import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -64,7 +65,12 @@ public class ReportService {
         report.setUserId(currentUser.getId());
         report.setTime(DateUtil.now());
         report.setStatus(0);
-        reportMapper.insert(report);
+        try {
+            reportMapper.insert(report);
+        } catch (DuplicateKeyException e) {
+            // P2-4：并发下由唯一索引 uk_report_pending 兜底，转成友好业务提示
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "你已举报该内容，请勿重复举报");
+        }
     }
 
     /**

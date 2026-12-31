@@ -217,19 +217,19 @@ public class BlogService {
         // 作者信息可能不存在（如管理员创建的博客），需要判空。
         // 安全（P1-1）：公开详情接口只返回可公开的作者字段，绝不把完整 User（手机/邮箱/createTime 等）带出去。
         User user = blog.getUserId() == null ? null : userService.selectById(blog.getUserId());
+        Map<Integer, Integer> authorLikes = null;
+        Map<Integer, Integer> authorCollects = null;
+        boolean currentInAuthor = false;
         if (user != null) {
             List<Blog> userBlogList = blogMapper.selectUserBlog(user.getId());
-            //  当前用户收到的点赞和收藏的数据
-            int userLikesCount = 0;
-            int userCollectCount = 0;
-            for (Blog b : userBlogList) {
-                Integer fid = b.getId();
-                int likesCount = likesService.selectByFidAndModule(fid, LikesModuleEnum.BLOG.getValue());
-                userLikesCount += likesCount;
-
-                int collectCount = collectService.selectByFidAndModule(fid, LikesModuleEnum.BLOG.getValue());
-                userCollectCount += collectCount;
-            }
+            // P2-3：作者全部博客的点赞/收藏总数用 GROUP BY 批量统计，替代逐篇 2 次 COUNT 的 N+1
+            List<Integer> userBlogIds = userBlogList.stream().map(Blog::getId).filter(Objects::nonNull)
+                    .distinct().collect(Collectors.toList());
+            authorLikes = likesService.countByFidsAndModule(userBlogIds, LikesModuleEnum.BLOG.getValue());
+            authorCollects = collectService.countByFidsAndModule(userBlogIds, LikesModuleEnum.BLOG.getValue());
+            currentInAuthor = userBlogIds.contains(id);
+            int userLikesCount = authorLikes.values().stream().mapToInt(Integer::intValue).sum();
+            int userCollectCount = authorCollects.values().stream().mapToInt(Integer::intValue).sum();
             User publicAuthor = new User();
             publicAuthor.setId(user.getId());
             publicAuthor.setUsername(user.getUsername());
@@ -244,13 +244,15 @@ public class BlogService {
             blog.setUser(publicAuthor);  // 仅公开字段的作者信息
         }
         // 查询当前博客的点赞数据
-        int likesCount = likesService.selectByFidAndModule(id, LikesModuleEnum.BLOG.getValue());
+        int likesCount = currentInAuthor ? authorLikes.getOrDefault(id, 0)
+                : likesService.selectByFidAndModule(id, LikesModuleEnum.BLOG.getValue());
         blog.setLikesCount(likesCount);
         Likes userLikes = likesService.selectUserLikes(id, LikesModuleEnum.BLOG.getValue());
         blog.setUserLike(userLikes != null);
 
         // 查询当前博客的收藏数据
-        int collectCount = collectService.selectByFidAndModule(id, LikesModuleEnum.BLOG.getValue());
+        int collectCount = currentInAuthor ? authorCollects.getOrDefault(id, 0)
+                : collectService.selectByFidAndModule(id, LikesModuleEnum.BLOG.getValue());
         blog.setCollectCount(collectCount);
         Collect userCollect = collectService.selectUserCollect(id, LikesModuleEnum.BLOG.getValue());
         blog.setUserCollect(userCollect != null);
@@ -271,10 +273,7 @@ public class BlogService {
     public PageInfo<Blog> selectPage(Blog blog, Integer pageNum, Integer pageSize) {
         PageUtils.startPage(pageNum, pageSize);
         List<Blog> list = blogMapper.selectAll(blog);
-        for (Blog b : list) {
-            int likesCount = likesService.selectByFidAndModule(b.getId(), LikesModuleEnum.BLOG.getValue());
-            b.setLikesCount(likesCount);
-        }
+        fillLikesCount(list);
         return PageInfo.of(list);
     }
 
@@ -284,10 +283,9 @@ public class BlogService {
 
 
     public List<Blog> selectTop() {
-        List<Blog> blogList = this.selectAll(null);
-        blogList = blogList.stream().sorted((b1, b2) -> b2.getReadCount().compareTo(b1.getReadCount()))
-                .limit(20)
-                .collect(Collectors.toList());
+        // P2-3：榜单在 SQL 内按浏览量排序并 LIMIT，避免全量加载后在 Java 排序
+        List<Blog> blogList = blogMapper.selectTop(20);
+        fillLikesCount(blogList);
         return blogList;
     }
 
@@ -301,25 +299,78 @@ public class BlogService {
     //  Service
     public Set<Blog> selectRecommend(Integer blogId) {
         Blog blog = this.selectById(blogId);
-        String tags = blog.getTags();
-        Set<Blog> blogSet = new HashSet<>();
-        if (ObjectUtil.isNotEmpty(tags)) {
-            List<Blog> blogList = this.selectAll(null);
-            JSONArray tagsArr = JSONUtil.parseArray(tags);
-            for (Object tag : tagsArr) {
-                // 筛选出包含当前博客标签的其他的博客列表
-                Set<Blog> collect = blogList.stream()
-                        .filter(b -> b.getTags() != null && b.getTags().contains(tag.toString()) && !blogId.equals(b.getId()))
-                        .collect(Collectors.toSet());
-                blogSet.addAll(collect);
+        Set<Blog> blogSet = new LinkedHashSet<>();
+        JSONArray tagsArr;
+        try {
+            tagsArr = ObjectUtil.isNotEmpty(blog.getTags()) ? JSONUtil.parseArray(blog.getTags()) : null;
+        } catch (Exception e) {
+            tagsArr = null; // P2-2：tags 非法 JSON 时按无标签处理，不抛 500
+        }
+        if (tagsArr == null || tagsArr.isEmpty()) {
+            return blogSet;
+        }
+        List<String> tags = new ArrayList<>();
+        for (Object tag : tagsArr) {
+            if (tag != null && StrUtil.isNotBlank(tag.toString())) {
+                tags.add(tag.toString());
             }
         }
-        blogSet = blogSet.stream().limit(5).collect(Collectors.toSet());
-        blogSet.forEach(b -> {
-            int likesCount = likesService.selectByFidAndModule(b.getId(), LikesModuleEnum.BLOG.getValue());
-            b.setLikesCount(likesCount);
-        });
+        if (tags.isEmpty()) {
+            return blogSet;
+        }
+        // P2-2：SQL 内按标签粗筛、按浏览量排序并 LIMIT，再在 Java 里做精确的 JSON 数组匹配
+        List<Blog> candidates = blogMapper.selectRecommend(blogId, tags);
+        if (candidates == null) {
+            return blogSet;
+        }
+        for (Blog candidate : candidates) {
+            if (candidate == null || candidate.getId() == null || blogId.equals(candidate.getId())) {
+                continue;
+            }
+            if (sharesTag(candidate.getTags(), tags) && blogSet.add(candidate) && blogSet.size() >= 5) {
+                break;
+            }
+        }
+        fillLikesCount(new ArrayList<>(blogSet));
         return blogSet;
+    }
+
+    /**
+     * 判断候选博客的 tags(JSON 数组) 与给定标签集合是否有精确交集。
+     * 空/非法 JSON 均按“无匹配”处理，不抛异常。
+     */
+    private boolean sharesTag(String candidateTags, List<String> tags) {
+        if (StrUtil.isBlank(candidateTags)) {
+            return false;
+        }
+        try {
+            JSONArray arr = JSONUtil.parseArray(candidateTags);
+            for (Object t : arr) {
+                if (t != null && tags.contains(t.toString())) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    /**
+     * P2-3：批量填充博客点赞数（一条 GROUP BY 查询，替代逐篇 COUNT）。
+     */
+    private void fillLikesCount(List<Blog> blogs) {
+        if (blogs == null || blogs.isEmpty()) {
+            return;
+        }
+        List<Integer> ids = blogs.stream().map(Blog::getId).filter(Objects::nonNull)
+                .distinct().collect(Collectors.toList());
+        if (ids.isEmpty()) {
+            return;
+        }
+        Map<Integer, Integer> likesMap = likesService.countByFidsAndModule(ids, LikesModuleEnum.BLOG.getValue());
+        for (Blog b : blogs) {
+            b.setLikesCount(b.getId() == null ? 0 : likesMap.getOrDefault(b.getId(), 0));
+        }
     }
 
     public PageInfo<Blog> selectUser(Blog blog, Integer pageNum, Integer pageSize) {
@@ -340,11 +391,7 @@ public class BlogService {
         PageUtils.startPage(pageNum, pageSize);
         List<Blog> list = blogMapper.selectLike(blog);
         PageInfo<Blog> pageInfo = PageInfo.of(list);
-        List<Blog> blogList = pageInfo.getList();
-        for (Blog b : blogList) {
-            int likesCount = likesService.selectByFidAndModule(b.getId(), LikesModuleEnum.BLOG.getValue());
-            b.setLikesCount(likesCount);
-        }
+        fillLikesCount(pageInfo.getList());
         return pageInfo;
     }
 
@@ -356,11 +403,7 @@ public class BlogService {
         PageUtils.startPage(pageNum, pageSize);
         List<Blog> list = blogMapper.selectCollect(blog);
         PageInfo<Blog> pageInfo = PageInfo.of(list);
-        List<Blog> blogList = pageInfo.getList();
-        for (Blog b : blogList) {
-            int likesCount = likesService.selectByFidAndModule(b.getId(), LikesModuleEnum.BLOG.getValue());
-            b.setLikesCount(likesCount);
-        }
+        fillLikesCount(pageInfo.getList());
         return pageInfo;
     }
 
@@ -372,11 +415,7 @@ public class BlogService {
         PageUtils.startPage(pageNum, pageSize);
         List<Blog> list = blogMapper.selectComment(blog);
         PageInfo<Blog> pageInfo = PageInfo.of(list);
-        List<Blog> blogList = pageInfo.getList();
-        for (Blog b : blogList) {
-            int likesCount = likesService.selectByFidAndModule(b.getId(), LikesModuleEnum.BLOG.getValue());
-            b.setLikesCount(likesCount);
-        }
+        fillLikesCount(pageInfo.getList());
         return pageInfo;
     }
 
@@ -389,16 +428,11 @@ public class BlogService {
         PageUtils.startPage(pageNum, pageSize);
         List<Blog> list = blogMapper.selectFollow(blog);
         PageInfo<Blog> pageInfo = PageInfo.of(list);
-        List<Blog> blogList = pageInfo.getList();
-        for (Blog b : blogList) {
-            int likesCount = likesService.selectByFidAndModule(b.getId(), LikesModuleEnum.BLOG.getValue());
-            b.setLikesCount(likesCount);
-        }
+        fillLikesCount(pageInfo.getList());
         return pageInfo;
     }
 
 }
-
 
 
 

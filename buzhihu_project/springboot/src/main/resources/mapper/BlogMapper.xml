@@ -104,6 +104,40 @@
         where blog.id = #{id}
     </select>
 
+    <!-- P2-2：推荐候选在 SQL 中按标签粗筛 + 排序 + LIMIT，Java 再做精确标签匹配 -->
+    <select id="selectRecommend" resultType="com.example.entity.Blog">
+        select
+        blog.*, category.name as categoryName, user.name as userName
+        from blog
+        left join category
+        on blog.category_id = category.id
+        left join user
+        on blog.user_id = user.id
+        where blog.id &lt;&gt; #{blogId}
+        and blog.tags is not null
+        and blog.tags &lt;&gt; ''
+        and (
+        <foreach collection="tags" item="tag" separator=" or ">
+            blog.tags like concat('%', #{tag}, '%')
+        </foreach>
+        )
+        order by blog.read_count desc, blog.id desc
+        limit 30
+    </select>
+
+    <!-- P2-3：热门博客在 SQL 中排序并 LIMIT，避免全量加载到 Java 再排序 -->
+    <select id="selectTop" resultType="com.example.entity.Blog">
+        select
+        blog.*, category.name as categoryName, user.name as userName
+        from blog
+        left join category
+        on blog.category_id = category.id
+        left join user
+        on blog.user_id = user.id
+        order by blog.read_count desc, blog.id desc
+        limit #{limit}
+    </select>
+
 
     <delete id="deleteById">
         delete

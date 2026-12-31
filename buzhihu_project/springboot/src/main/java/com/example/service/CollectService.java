@@ -2,6 +2,7 @@ package com.example.service;
 
 import com.example.common.enums.LikesModuleEnum;
 import com.example.common.enums.ResultCodeEnum;
+import com.example.dto.IdCountDTO;
 import com.example.entity.Account;
 import com.example.entity.Collect;
 import com.example.exception.CustomException;
@@ -14,6 +15,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.annotation.Resource;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 public class CollectService {
@@ -85,6 +93,36 @@ public class CollectService {
 
     public int selectByFidAndModule(Integer fid, String module) {
         return collectMapper.selectByFidAndModule(fid, module);
+    }
+
+    /**
+     * P2-3：批量统计多个目标的收藏数（fid -> 数量；无记录的不在 Map 中）
+     */
+    public Map<Integer, Integer> countByFidsAndModule(List<Integer> fids, String module) {
+        if (fids == null || fids.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Integer, Integer> map = new HashMap<>();
+        List<IdCountDTO> rows = collectMapper.countByFidsAndModule(fids, module);
+        if (rows != null) {
+            for (IdCountDTO row : rows) {
+                if (row != null && row.getId() != null) {
+                    map.put(row.getId(), row.getCnt() == null ? 0 : row.getCnt());
+                }
+            }
+        }
+        return map;
+    }
+
+    /**
+     * P2-3：某用户在一批目标中已收藏的 fid 集合
+     */
+    public Set<Integer> selectFidsByUserAndModule(Integer userId, String module, List<Integer> fids) {
+        if (userId == null || fids == null || fids.isEmpty()) {
+            return Collections.emptySet();
+        }
+        List<Integer> list = collectMapper.selectFidsByUserAndModule(userId, module, fids);
+        return list == null ? Collections.emptySet() : new HashSet<>(list);
     }
 
 }

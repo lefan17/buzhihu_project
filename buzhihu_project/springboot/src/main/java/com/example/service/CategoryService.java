@@ -2,7 +2,10 @@ package com.example.service;
 
 import com.example.utils.PageUtils;
 
+import cn.hutool.core.util.StrUtil;
+import com.example.common.enums.ResultCodeEnum;
 import com.example.entity.Category;
+import com.example.exception.CustomException;
 import com.example.mapper.BlogMapper;
 import com.example.mapper.CategoryMapper;
 import com.github.pagehelper.PageHelper;
@@ -52,8 +55,22 @@ public class CategoryService {
 
     /**
      * 修改
+     * P2-5：校验目标分类存在（不存在返回 404），名称传入时不得为空白。
      */
     public void updateById(Category category) {
+        if (category == null || category.getId() == null) {
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR);
+        }
+        Category dbCategory = categoryMapper.selectById(category.getId());
+        if (dbCategory == null) {
+            throw new CustomException(ResultCodeEnum.NOT_FOUND.code, "分类不存在");
+        }
+        if (category.getName() != null) {
+            if (StrUtil.isBlank(category.getName())) {
+                throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "分类名称不能为空");
+            }
+            category.setName(category.getName().trim());
+        }
         categoryMapper.updateById(category);
     }
 

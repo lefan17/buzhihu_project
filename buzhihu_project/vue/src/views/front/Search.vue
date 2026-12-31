@@ -8,16 +8,7 @@
 import BlogList from "@/components/BlogList";
 export default {
   name: "Search",
-  components: {BlogList},
-  data() {
-    return {
-      title: this.$route.query.title
-    }
-  },
-  created() {
-
-  },
-  methods: {}
+  components: {BlogList}
 }
 </script>
 
