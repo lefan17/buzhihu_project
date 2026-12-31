@@ -29,7 +29,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Date;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -185,10 +189,13 @@ public class ActivityService {
     }
 
     /**
-     * 根据ID查询
+     * 根据ID查询（P2-1：不存在时与博客详情一致返回 404，而不是 200 + data=null）
      */
     public Activity selectById(Integer id) {
         Activity activity = activityMapper.selectById(id);
+        if (activity == null) {
+            throw new CustomException(ResultCodeEnum.NOT_FOUND.code, "活动不存在");
+        }
         this.setAct(activity, TokenUtils.getCurrentUser());
         return activity;
     }
@@ -207,11 +214,7 @@ public class ActivityService {
         PageUtils.startPage(pageNum, pageSize);
         List<Activity> list = activityMapper.selectAll(activity);
         PageInfo<Activity> pageInfo = PageInfo.of(list);
-        List<Activity> activityList = pageInfo.getList();
-        Account currentUser = TokenUtils.getCurrentUser();
-        for (Activity act : activityList) {
-            this.setAct(act, currentUser);
-        }
+        this.setActBatch(pageInfo.getList(), TokenUtils.getCurrentUser());
         return pageInfo;
     }
 
@@ -223,40 +226,80 @@ public class ActivityService {
         if (act == null) {
             return;
         }
-        boolean ended = false;
-        try {
-            if (act.getEnd() != null) {
-                // P1-4：活动“结束日期”当天仍视为进行中（可报名/显示未结束），次日起才结束
-                ended = LocalDate.parse(act.getEnd()).isBefore(LocalDate.now());
-            }
-        } catch (Exception ignored) {
-            // end 非标准日期时按“未结束”处理，避免列表整体报错
-        }
-        act.setIsEnd(ended);
-        Integer uid = currentUser == null ? null : currentUser.getId();
-        if (uid != null) {
-            ActivitySign activitySign = activitySignService.selectByActivityIdAndUserId(act.getId(), uid);
-            act.setIsSign(activitySign != null);
-            act.setIsLike(likesService.selectUserLikes(act.getId(), "活动") != null);
-            act.setIsCollect(collectService.selectUserCollect(act.getId(), "活动") != null);
-        } else {
-            act.setIsSign(false);
-            act.setIsLike(false);
-            act.setIsCollect(false);
-        }
-        act.setSignCount(activitySignService.countByActivityId(act.getId()));
-        act.setLikesCount(likesService.selectByFidAndModule(act.getId(), "活动"));
-        act.setCollectCount(collectService.selectByFidAndModule(act.getId(), "活动"));
+        this.setActBatch(Collections.singletonList(act), currentUser);
     }
 
     /**
-     * 热门活动
+     * P2-3：批量装配活动状态与计数。报名数/点赞数/收藏数各一条 GROUP BY 查询，
+     * 当前用户的报名/点赞/收藏状态各一条 IN 查询，替代原先每行 6 条查询的 N+1。
+     */
+    private void setActBatch(List<Activity> acts, Account currentUser) {
+        if (acts == null || acts.isEmpty()) {
+            return;
+        }
+        List<Integer> ids = acts.stream().map(Activity::getId).filter(Objects::nonNull)
+                .distinct().collect(Collectors.toList());
+        if (ids.isEmpty()) {
+            for (Activity act : acts) {
+                fillEndFlag(act);
+                act.setIsSign(false);
+                act.setIsLike(false);
+                act.setIsCollect(false);
+                act.setSignCount(0);
+                act.setLikesCount(0);
+                act.setCollectCount(0);
+            }
+            return;
+        }
+        Map<Integer, Integer> signCounts = activitySignService.countByActivityIds(ids);
+        Map<Integer, Integer> likesCounts = likesService.countByFidsAndModule(ids, "活动");
+        Map<Integer, Integer> collectCounts = collectService.countByFidsAndModule(ids, "活动");
+        Integer uid = currentUser == null ? null : currentUser.getId();
+        Set<Integer> signedIds = uid == null ? Collections.emptySet()
+                : activitySignService.selectSignedActivityIds(uid, ids);
+        Set<Integer> likedIds = uid == null ? Collections.emptySet()
+                : likesService.selectFidsByUserAndModule(uid, "活动", ids);
+        Set<Integer> collectedIds = uid == null ? Collections.emptySet()
+                : collectService.selectFidsByUserAndModule(uid, "活动", ids);
+        for (Activity act : acts) {
+            fillEndFlag(act);
+            Integer id = act.getId();
+            act.setIsSign(id != null && signedIds.contains(id));
+            act.setIsLike(id != null && likedIds.contains(id));
+            act.setIsCollect(id != null && collectedIds.contains(id));
+            act.setSignCount(getCount(signCounts, id));
+            act.setLikesCount(getCount(likesCounts, id));
+            act.setCollectCount(getCount(collectCounts, id));
+        }
+    }
+
+    /**
+     * 结束日期当天仍视为进行中（P1-4）；end 非标准日期时按“未结束”处理，避免列表整体报错。
+     */
+    private void fillEndFlag(Activity act) {
+        boolean ended = false;
+        try {
+            if (act.getEnd() != null) {
+                ended = LocalDate.parse(act.getEnd()).isBefore(LocalDate.now());
+            }
+        } catch (Exception ignored) {
+        }
+        act.setIsEnd(ended);
+    }
+
+    private int getCount(Map<Integer, Integer> counts, Integer id) {
+        if (id == null || counts == null) {
+            return 0;
+        }
+        return counts.getOrDefault(id, 0);
+    }
+
+    /**
+     * 热门活动（P2-1：补齐点赞/收藏/报名/结束状态；P2-3：SQL 排序 + LIMIT）
      */
     public List<Activity> selectTop() {
-        List<Activity> activityList = this.selectAll(null);
-        activityList = activityList.stream().sorted((b1, b2) -> b2.getReadCount().compareTo(b1.getReadCount()))
-                .limit(2)
-                .collect(Collectors.toList());
+        List<Activity> activityList = activityMapper.selectTop(2);
+        this.setActBatch(activityList, TokenUtils.getCurrentUser());
         return activityList;
     }
 
@@ -268,10 +311,7 @@ public class ActivityService {
         PageUtils.startPage(pageNum, pageSize);
         List<Activity> list = activityMapper.selectUser(activity);
         PageInfo<Activity> pageInfo = PageInfo.of(list);
-        List<Activity> activityList = pageInfo.getList();
-        for (Activity act : activityList) {
-            this.setAct(act, currentUser);
-        }
+        this.setActBatch(pageInfo.getList(), currentUser);
         return pageInfo;
     }
 
@@ -283,10 +323,7 @@ public class ActivityService {
         PageUtils.startPage(pageNum, pageSize);
         List<Activity> list = activityMapper.selectLike(activity);
         PageInfo<Activity> pageInfo = PageInfo.of(list);
-        List<Activity> activityList = pageInfo.getList();
-        for (Activity act : activityList) {
-            this.setAct(act, currentUser);
-        }
+        this.setActBatch(pageInfo.getList(), currentUser);
         return pageInfo;
     }
 
@@ -298,10 +335,7 @@ public class ActivityService {
         PageUtils.startPage(pageNum, pageSize);
         List<Activity> list = activityMapper.selectCollect(activity);
         PageInfo<Activity> pageInfo = PageInfo.of(list);
-        List<Activity> activityList = pageInfo.getList();
-        for (Activity act : activityList) {
-            this.setAct(act, currentUser);
-        }
+        this.setActBatch(pageInfo.getList(), currentUser);
         return pageInfo;
     }
 
@@ -313,10 +347,7 @@ public class ActivityService {
         PageUtils.startPage(pageNum, pageSize);
         List<Activity> list = activityMapper.selectComment(activity);
         PageInfo<Activity> pageInfo = PageInfo.of(list);
-        List<Activity> activityList = pageInfo.getList();
-        for (Activity act : activityList) {
-            this.setAct(act, currentUser);
-        }
+        this.setActBatch(pageInfo.getList(), currentUser);
         return pageInfo;
     }
 }

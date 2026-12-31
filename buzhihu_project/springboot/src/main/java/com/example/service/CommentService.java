@@ -21,7 +21,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.annotation.Resource;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -163,11 +168,27 @@ public class CommentService {
 
     public List<Comment> selectForUser(Comment comment) {
         List<Comment> commentList = commentMapper.selectForUser(comment);  // 查询一级的评论
-        for (Comment c : commentList) {  // 查询回复列表
-            Comment param = new Comment();
-            param.setRootId(c.getId());
-            List<Comment> children = this.selectAll(param);
-            children = children.stream().filter(child -> !child.getId().equals(c.getId())).collect(Collectors.toList());  // 排除当前查询结果里最外层节点
+        if (commentList == null || commentList.isEmpty()) {
+            return commentList == null ? Collections.emptyList() : commentList;
+        }
+        // P2-3：一次批量取出所有根评论的子回复，再按 rootId 分组挂回，替代逐条查询子回复的 N+1
+        List<Integer> rootIds = commentList.stream().map(Comment::getId).filter(Objects::nonNull)
+                .distinct().collect(Collectors.toList());
+        Map<Integer, List<Comment>> childrenByRoot = new HashMap<>();
+        if (!rootIds.isEmpty()) {
+            List<Comment> allChildren = commentMapper.selectByRootIds(rootIds);
+            if (allChildren != null) {
+                for (Comment child : allChildren) {
+                    if (child != null && child.getRootId() != null) {
+                        childrenByRoot.computeIfAbsent(child.getRootId(), k -> new ArrayList<>()).add(child);
+                    }
+                }
+            }
+        }
+        for (Comment c : commentList) {
+            List<Comment> children = childrenByRoot.getOrDefault(c.getId(), new ArrayList<>());
+            // 排除当前查询结果里最外层节点（根评论自身的 root_id = 自身 id）
+            children.removeIf(child -> child.getId() != null && child.getId().equals(c.getId()));
             c.setChildren(children);
         }
         return commentList;

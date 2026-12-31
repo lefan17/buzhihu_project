@@ -88,6 +88,15 @@
         where id = #{id}
     </select>
 
+    <!-- P2-3：热门活动在 SQL 中排序并 LIMIT，避免全量加载到 Java 再排序 -->
+    <select id="selectTop" resultType="com.example.entity.Activity">
+        select
+        <include refid="Base_Column_List" />
+        from activity
+        order by read_count desc, id desc
+        limit #{limit}
+    </select>
+
 
     <delete id="deleteById">
         delete from activity

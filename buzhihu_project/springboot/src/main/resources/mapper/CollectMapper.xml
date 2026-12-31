@@ -21,6 +21,29 @@
         select count(*) from collect where fid = #{fid} and module = #{module}
     </select>
 
+    <!-- P2-3：一次 GROUP BY 取出多个目标的收藏数，替代逐条 COUNT -->
+    <select id="countByFidsAndModule" resultType="com.example.dto.IdCountDTO">
+        select fid as id, count(*) as cnt
+        from collect
+        where module = #{module}
+          and fid in
+          <foreach collection="fids" item="fid" open="(" separator="," close=")">
+              #{fid}
+          </foreach>
+        group by fid
+    </select>
+
+    <select id="selectFidsByUserAndModule" resultType="java.lang.Integer">
+        select fid
+        from collect
+        where user_id = #{userId}
+          and module = #{module}
+          and fid in
+          <foreach collection="fids" item="fid" open="(" separator="," close=")">
+              #{fid}
+          </foreach>
+    </select>
+
     <delete id="deleteByFidAndModule">
         delete from collect where fid = #{fid} and module = #{module}
     </delete>

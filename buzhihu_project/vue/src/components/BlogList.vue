@@ -33,7 +33,8 @@
             v-model:current-page="pageNum"
             :page-sizes="[5, 10, 20]"
             :page-size="pageSize"
-            layout="total, prev, pager, next"
+            layout="total, sizes, prev, pager, next"
+            @size-change="handleSizeChange"
             :total="total">
         </el-pagination>
       </div>
@@ -126,6 +127,11 @@ export default {
     },
     handleCurrentChange(pageNum) {
       this.loadBlogs(pageNum)
+    },
+    handleSizeChange(size) {
+      // 切换每页条数后回到第一页重新查询；pageSize 与 pageNum 在同一轮更新，不会触发重复的 current-change 请求
+      this.pageSize = size
+      this.loadBlogs(1)
     },
   }
 }

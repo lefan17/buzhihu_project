@@ -5,6 +5,7 @@ import com.example.utils.PageUtils;
 import cn.hutool.core.date.DateUtil;
 import com.example.common.enums.ResultCodeEnum;
 import com.example.common.enums.RoleEnum;
+import com.example.dto.IdCountDTO;
 import com.example.entity.Account;
 import com.example.entity.ActivitySign;
 import com.example.exception.CustomException;
@@ -20,7 +21,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.annotation.Resource;
 import java.time.LocalDate;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 public class ActivitySignService {
@@ -92,6 +98,36 @@ public class ActivitySignService {
 
     public int countByActivityId(Integer activityId) {
         return activitySignMapper.countByActivityId(activityId);
+    }
+
+    /**
+     * P2-3：批量统计多个活动的报名数（activityId -> 数量；无记录的不在 Map 中）
+     */
+    public Map<Integer, Integer> countByActivityIds(List<Integer> activityIds) {
+        if (activityIds == null || activityIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Integer, Integer> map = new HashMap<>();
+        List<IdCountDTO> rows = activitySignMapper.countByActivityIds(activityIds);
+        if (rows != null) {
+            for (IdCountDTO row : rows) {
+                if (row != null && row.getId() != null) {
+                    map.put(row.getId(), row.getCnt() == null ? 0 : row.getCnt());
+                }
+            }
+        }
+        return map;
+    }
+
+    /**
+     * P2-3：某用户在一批活动中已报名的 activityId 集合
+     */
+    public Set<Integer> selectSignedActivityIds(Integer userId, List<Integer> activityIds) {
+        if (userId == null || activityIds == null || activityIds.isEmpty()) {
+            return Collections.emptySet();
+        }
+        List<Integer> list = activitySignMapper.selectActivityIdsByUser(userId, activityIds);
+        return list == null ? Collections.emptySet() : new HashSet<>(list);
     }
 
     public PageInfo<ActivitySign> selectPage(ActivitySign activitySign, Integer pageNum, Integer pageSize) {

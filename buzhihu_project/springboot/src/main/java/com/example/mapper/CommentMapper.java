@@ -44,6 +44,9 @@ public interface CommentMapper {
 
     List<Comment> selectForUser(Comment comment);
 
+    /** P2-3：按多个 root_id 批量取子回复（含 userName/avatar/replyUser），避免逐条查询 */
+    List<Comment> selectByRootIds(@Param("rootIds") List<Integer> rootIds);
+
     @Select("select count(*) from comment where fid = #{fid} and module = #{module}")
     Integer selectCount(@Param("fid") Integer fid, @Param("module") String module);
 

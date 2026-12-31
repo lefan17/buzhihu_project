@@ -9,7 +9,9 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
     username: ${DB_USERNAME:root}
     password: ${DB_PASSWORD:123456}
-    url: ${DB_URL:jdbc:mysql://localhost:3306/xm-blog?useUnicode=true&characterEncoding=utf-8&allowMultiQueries=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai}
+    # 本地 dev 默认串：已移除 allowMultiQueries（全部 SQL 均为单语句）；useSSL=false 仅用于本地免证书连接，
+    # 生产必须通过 DB_URL 显式提供并启用 TLS（如 sslMode=VERIFY_CA&trustCertificateKeyStoreUrl=... 或 sslMode=REQUIRED），且不要开启 allowMultiQueries。
+    url: ${DB_URL:jdbc:mysql://localhost:3306/xm-blog?useUnicode=true&characterEncoding=utf-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai}
   servlet:
     multipart:
       max-file-size: 20MB

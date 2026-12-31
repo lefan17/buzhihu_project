@@ -36,6 +36,9 @@ public interface ActivityMapper {
      */
     List<Activity> selectAll(Activity activity);
 
+    /** P2-3：按浏览量取热门活动（SQL 排序 + LIMIT，避免全量加载后在 Java 排序） */
+    List<Activity> selectTop(@Param("limit") int limit);
+
     @Update("update activity set read_count = read_count + 1 where id = #{activityId}")
     void updateReadCount(Integer activityId);
 

@@ -19,7 +19,7 @@ D:\DSH\DSH_project\buzhihu_project\        ← 仓库根（Git 根）：AGENTS.m
    - **空库交给 Flyway**：建库 `xm-blog`（utf8mb4）后直接启动后端，Flyway 按 `V1 → V2 → V3` 建表/升级（无种子数据）；
    - **本地演示导入种子**：新建库后导入仓库根 `manager.sql`（13 张表 + 当前全部索引 + 种子数据），**首次启动后端需设 `SPRING_FLYWAY_BASELINE_VERSION=3`**（让 Flyway 把全量快照记为 V3 基线，避免重放 V2 报重复列）；或直接用 `docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml up -d --build`（dev 覆盖文件已设该变量）。
    - 已有旧库升级不要重导 `manager.sql`，交给 Flyway 执行 V2/V3。
-2. 后端 `cd buzhihu_project/springboot && mvn spring-boot:run`（或 IDEA 跑主类）→ 9091；`mvn test` / `mvn -B verify` 可跑 `src/test` 下 27 个测试类、310 项测试（JUnit 5 + Mockito）。
+2. 后端 `cd buzhihu_project/springboot && mvn spring-boot:run`（或 IDEA 跑主类）→ 9091；`mvn test` / `mvn -B verify` 可跑 `src/test` 下 31 个测试类、330 项测试（JUnit 5 + Mockito）。
 3. 前端 `cd buzhihu_project/vue && npm ci && npm run dev` → 8080（`package.json` 有 `dev` / `build` / `preview` / `serve`，`serve` 为 `vite` 等价别名）；`npm run build` 产出 `dist/`，`npm run preview` 本地预览。
 
 ## 硬约束
@@ -30,11 +30,14 @@ D:\DSH\DSH_project\buzhihu_project\        ← 仓库根（Git 根）：AGENTS.m
 - jwt 拦截器 `addPathPatterns("/**")`，但 `/`、`/login`、`/register`、`/files/**`、`/actuator/health` 与一批只读前台接口在 exclude 名单里——加接口时先看 `WebConfig.java`。
 - **内容作者归属（方案 A）**：普通用户发博客/活动时作者强制为本人（请求里的 `userId` 被忽略），普通用户编辑不能转移归属；管理员在管理端新建博客/活动必须选择一名普通用户作者（`userId` 必填，须为存在、未被封禁的 `USER`），管理端编辑可改归属、不传 `userId` 则保持原归属。前端 `vue/src/views/manager/Blog.vue`、`Activity.vue` 已加「发布人」下拉（数据来自 `/user/selectAll`，过滤封禁用户）；`ActivityMapper.xml` 的 `updateById` 已支持更新 `user_id`。
 - 生产 Compose 不挂载 `manager.sql`、不自动导入种子数据（`admin/admin`、`zhangsan/123456`、`lisi/123456` 仅本地演示）；`deploy/.env` 含真实密码/密钥，不要提交到 git。
+- **Nginx 限流与 TLS 头（P2-15）**：`deploy/nginx.conf` 对 `POST /login`、`POST /register` 按 `$binary_remote_addr` 限流（`limit_req_zone` 10r/s，`burst=20 nodelay`，超限 429，GET 页面/静态资源不受影响）；容器 Nginx 仅监听 HTTP 80，HSTS 只在终止 TLS 的前置 SLB/宿主 Nginx 上配置（配置里仅注释），CSP 仍为注释（另有 Report-Only 建议）；前置代理后若要按真实 IP 限流，只信任明确代理网段，不要用 `set_real_ip_from 0.0.0.0/0`。
+- **Compose 容器加固（P2-15）**：三服务均 `security_opt: ["no-new-privileges:true"]` + `mem_limit`/`pids_limit`；`backend` 非 root（`appuser`）且 `cap_drop: ["ALL"]`；`frontend` 保留 Nginx 启动所需 `CHOWN/SETGID/SETUID/NET_BIND_SERVICE`；`mysql` 保留官方入口脚本权限、不做 `cap_drop`；未启用 `read_only`（Nginx 入口脚本、`/var/cache/nginx`、pid 仍需可写）。
+- **JDBC/TLS（P2-16）**：`application.yml` 本地默认串已移除 `allowMultiQueries`（保留 `useSSL=false` 仅限本地 dev）；`deploy/docker-compose.yml` 的 `DB_URL` 同样不带 `allowMultiQueries` 且默认 `sslMode=REQUIRED`；生产 `DB_URL` 必须显式提供并启用 TLS（如 `sslMode=VERIFY_CA&trustCertificateKeyStoreUrl=...` 或 `sslMode=REQUIRED`），任何环境不要重新开启 `allowMultiQueries`。
 - `node_modules/`、`files/`、`*.zip` 是依赖/素材，不作为修改目标。
 
 ## 已知坑
 
 - 同目录 `会话交接摘要.md` 是历史交接记录（可能已过时，涉及技术栈/测试/脚本的描述以当前代码为准）。
 - **不要重导 `manager.sql` 来升级已有库**：它会 DROP 并重建 13 张业务表（丢数据），且与 `flyway_schema_history` 不一致；结构升级交给 Flyway（V2/V3）。新库用 Flyway 或更新后的全量 `manager.sql`（首次启动设 `SPRING_FLYWAY_BASELINE_VERSION=3`）。
-- 后端 `prod` profile 的 `DB_URL` 必须在环境变量/Compose 中显式提供（`application-prod.yml` 未覆盖 `spring.datasource.url`，不设会回退本地 `localhost:3306` 默认）；`MYSQL_ROOT_PASSWORD`、`JWT_SECRET` 在 compose 中必填（`DB_PASSWORD` 直接复用 `MYSQL_ROOT_PASSWORD`）。
+- 后端 `prod` profile 的 `DB_URL` 必须在环境变量/Compose 中显式提供（`application-prod.yml` 未覆盖 `spring.datasource.url`，不设会回退本地 `localhost:3306` 默认），且应使用 TLS 写法、不要带 `allowMultiQueries`；`MYSQL_ROOT_PASSWORD`、`JWT_SECRET` 在 compose 中必填（`DB_PASSWORD` 直接复用 `MYSQL_ROOT_PASSWORD`）。
 - 仓库根 `.gitignore` 忽略 `.env.*` 并保留 `!.env.example`；`.dockerignore` 排除前端构建期环境文件（`vue/.env.production`、`vue/.env.development`）。

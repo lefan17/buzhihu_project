@@ -18,6 +18,7 @@
             <img v-if="user.avatar" :src="user.avatar" class="avatar" />
             <el-icon v-else class="avatar-uploader-icon"><Plus /></el-icon>
           </el-upload>
+          <div style="color: #999; font-size: 12px; margin-top: 5px">上传后请点击保存以生效</div>
         </div>
         <el-form-item label="用户名" prop="username">
           <el-input v-model="user.username" placeholder="用户名" disabled></el-input>
@@ -149,14 +150,23 @@ export default {
     save() {
       this.$refs.formRef.validate((valid) => {
         if (valid) {
-          this.$request.put('/updatePassword', this.user).then(res => {
+          // 只提交改密所需字段，避免把 token/role 等无关字段回传
+          const payload = {
+            id: this.user.id,
+            password: this.user.password,
+            newPassword: this.user.newPassword
+          }
+          this.$request.put('/updatePassword', payload).then(res => {
             if (res.code === '200') {
-              // 成功更新
+              // 成功更新：后端会递增 token_version 使旧 token 失效，需清除本地登录态并重新登录
+              localStorage.removeItem('xm-user')
               this.$message.success('修改密码成功')
               this.$router.push('/login')
             } else {
               this.$message.error(res.msg)
             }
+          }).catch(() => {
+            // 错误提示已由 request 拦截器统一处理
           })
         }
       })

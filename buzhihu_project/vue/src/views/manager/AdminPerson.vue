@@ -15,6 +15,7 @@
             <img v-if="user.avatar" :src="user.avatar" class="avatar" />
             <el-icon v-else class="avatar-uploader-icon"><Plus /></el-icon>
           </el-upload>
+          <div style="color: #999; font-size: 12px; margin-top: 5px">上传后请点击保存以生效</div>
         </div>
         <el-form-item label="用户名" prop="username">
           <el-input v-model="user.username" placeholder="用户名" disabled></el-input>

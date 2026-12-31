@@ -30,6 +30,12 @@ services:
     image: mysql:8.4
     container_name: buzhihu-mysql
     restart: unless-stopped
+    # 容器加固（保守）：禁止进程提权；官方 entrypoint 需要 root 完成初始化与降权，故不做 cap_drop。
+    # mem_limit / pids_limit 为保守经验值（未做压测），内存不足时按实际负载调大。
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    pids_limit: 512
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
@@ -64,12 +70,23 @@ services:
     image: buzhihu-backend:latest
     container_name: buzhihu-backend
     restart: unless-stopped
+    # 容器加固：镜像已以非 root 用户 appuser 运行，只监听 9091（>1024），不需要任何 Linux capability。
+    # mem_limit 1g 给 -Xmx512m 留出元空间/线程/GC 余量；pids_limit 256 覆盖 Tomcat/JVM 线程数。
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 1g
+    pids_limit: 256
     depends_on:
       mysql:
         condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: prod
-      DB_URL: "jdbc:mysql://mysql:3306/xm-blog?useUnicode=true&characterEncoding=utf-8&allowMultiQueries=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai"
+      # JDBC 加固：已移除 allowMultiQueries（后端 SQL 均为单语句，MyBatis 注解/XML 无分号多语句）。
+      # 容器内网默认走 TLS 加密（MySQL 8.4 官方镜像自动生成自签证书，sslMode=REQUIRED 只加密、不校验证书）；
+      # 生产/托管 MySQL 建议改为 sslMode=VERIFY_CA&trustCertificateKeyStoreUrl=...（挂载 truststore）并去掉 useSSL。
+      DB_URL: "jdbc:mysql://mysql:3306/xm-blog?useUnicode=true&characterEncoding=utf-8&sslMode=REQUIRED&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai"
       DB_USERNAME: ${DB_USERNAME:-root}
       # 库账号默认 root，口令直接复用必填的 MYSQL_ROOT_PASSWORD（未设置时 compose 报错退出）
       DB_PASSWORD: "${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}"
@@ -117,6 +134,19 @@ services:
     image: buzhihu-frontend:latest
     container_name: buzhihu-frontend
     restart: unless-stopped
+    # 容器加固：nginx master 以 root 启动绑定 80 后降权到 nginx worker，只保留启动所需的最小 capability；
+    # 不加 read_only（官方入口脚本可能改写 /etc/nginx/conf.d，nginx 还需写 /var/cache/nginx 与 pid），避免破坏现有启动。
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+      - NET_BIND_SERVICE
+    mem_limit: 128m
+    pids_limit: 128
     depends_on:
       backend:
         condition: service_healthy

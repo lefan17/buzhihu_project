@@ -13,6 +13,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
@@ -53,8 +54,9 @@ class BlogAuthorPrivacyTest {
         author.setBirth("2000-01-15");
         when(userService.selectById(2)).thenReturn(author);
         when(blogMapper.selectUserBlog(2)).thenReturn(List.of(blog));
-        when(likesService.selectByFidAndModule(10, "博客")).thenReturn(0);
-        when(collectService.selectByFidAndModule(10, "博客")).thenReturn(0);
+        // P2-3：作者博客的点赞/收藏总数改为一次 GROUP BY 批量统计
+        when(likesService.countByFidsAndModule(List.of(10), "博客")).thenReturn(Map.of(10, 3));
+        when(collectService.countByFidsAndModule(List.of(10), "博客")).thenReturn(Map.of(10, 2));
         when(likesService.selectUserLikes(10, "博客")).thenReturn(null);
         when(collectService.selectUserCollect(10, "博客")).thenReturn(null);
 
@@ -68,6 +70,9 @@ class BlogAuthorPrivacyTest {
         assertThat(result.getUser().getEmail()).isNull();
         assertThat(result.getUser().getPassword()).isNull();
         assertThat(result.getUser().getStatus()).isNull();
+        // P2-3：复用批量统计结果，当前博客计数正确
+        assertThat(result.getLikesCount()).isEqualTo(3);
+        assertThat(result.getCollectCount()).isEqualTo(2);
 
         String json = new ObjectMapper().writeValueAsString(result);
         assertThat(json).doesNotContain("13800000002").doesNotContain("lisi@xm.com")

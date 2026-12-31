@@ -37,6 +37,12 @@ public interface BlogMapper {
      */
     List<Blog> selectAll(Blog blog);
 
+    /** P2-2：按标签候选从数据库取推荐候选（SQL 排序 + LIMIT，Java 再做精确标签匹配） */
+    List<Blog> selectRecommend(@Param("blogId") Integer blogId, @Param("tags") List<String> tags);
+
+    /** P2-3：按浏览量取热门博客（SQL 排序 + LIMIT，避免全量加载后在 Java 排序） */
+    List<Blog> selectTop(@Param("limit") int limit);
+
     @Select("select * from blog where user_id = #{userId}")
     List<Blog> selectUserBlog(Integer userId);
 
@@ -57,7 +63,6 @@ public interface BlogMapper {
     /** 分类被删除时把引用该分类的博客置空，避免悬挂 */
     int clearCategory(Integer categoryId);
 }
-
 
 
 
