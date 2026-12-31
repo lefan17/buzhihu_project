@@ -1,6 +1,6 @@
 <template>
   <div style="font-size: 16px; padding:20px 0; text-align: center; line-height:30px">
-    <div>京ICP备案  @版权所有-lefan17</div>
+    <div>不止乎 · 课程项目</div>
   </div>
 </template>
 

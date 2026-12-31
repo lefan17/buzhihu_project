@@ -29,6 +29,8 @@ public class Report {
     private String reporterName;
     /** 举报人头像(关联查询) */
     private String reporterAvatar;
+    /** 处理人姓名(关联查询) */
+    private String handlerName;
 
     public Integer getId() { return id; }
     public void setId(Integer id) { this.id = id; }
@@ -54,4 +56,6 @@ public class Report {
     public void setReporterName(String reporterName) { this.reporterName = reporterName; }
     public String getReporterAvatar() { return reporterAvatar; }
     public void setReporterAvatar(String reporterAvatar) { this.reporterAvatar = reporterAvatar; }
+    public String getHandlerName() { return handlerName; }
+    public void setHandlerName(String handlerName) { this.handlerName = handlerName; }
 }

@@ -18,19 +18,20 @@
         <el-table-column prop="reporterName" label="举报人" width="100"></el-table-column>
         <el-table-column prop="time" label="举报时间" width="160"></el-table-column>
         <el-table-column label="状态" width="80" align="center">
-          <template v-slot="scope">
+          <template #default="scope">
             <el-tag :type="scope.row.status === 0 ? 'danger' : 'success'">{{ scope.row.status === 0 ? '待处理' : '已处理' }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="handleResult" label="处理结果" width="100" align="center"></el-table-column>
+        <el-table-column prop="handlerName" label="处理人" width="100" align="center"></el-table-column>
         <el-table-column prop="handleTime" label="处理时间" width="160"></el-table-column>
         <el-table-column label="操作" align="center" width="240">
-          <template v-slot="scope">
-            <el-button size="mini" type="primary" plain @click="view(scope.row)">查看内容</el-button>
+          <template #default="scope">
+            <el-button size="small" type="primary" plain @click="view(scope.row)">查看内容</el-button>
             <template v-if="scope.row.status === 0">
-              <el-button size="mini" type="info" plain @click="handle(scope.row, 'IGNORE')">忽略</el-button>
-              <el-button size="mini" type="danger" plain @click="handle(scope.row, 'DELETE')">删除内容</el-button>
-              <el-button size="mini" type="warning" plain @click="handle(scope.row, 'BAN')">封禁作者</el-button>
+              <el-button size="small" type="info" plain @click="handle(scope.row, 'IGNORE')">忽略</el-button>
+              <el-button size="small" type="danger" plain @click="handle(scope.row, 'DELETE')">删除内容</el-button>
+              <el-button size="small" type="warning" plain @click="handle(scope.row, 'BAN')">封禁作者</el-button>
             </template>
           </template>
         </el-table-column>
@@ -40,7 +41,7 @@
         <el-pagination
             background
             @current-change="handleCurrentChange"
-            :current-page="pageNum"
+            v-model:current-page="pageNum"
             :page-size="pageSize"
             layout="total, prev, pager, next"
             :total="total">

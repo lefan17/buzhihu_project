@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  构建期 Maven 设置：仅把 central 镜像到阿里云公共仓库（与本机 ~/.m2/settings.xml 保持一致）。
+  原因：Docker 构建默认直连 repo.maven.apache.org，在本机网络下曾出现 logback-classic 下载握手失败；
+  Aliyun 镜像更稳定、下载更快。如不使用阿里云，可删除 Dockerfile 中的 -s 参数并删掉本文件。
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+  <mirrors>
+    <mirror>
+      <id>aliyunmaven</id>
+      <name>Aliyun Maven Public</name>
+      <url>https://maven.aliyun.com/repository/public</url>
+      <mirrorOf>central</mirrorOf>
+    </mirror>
+  </mirrors>
+</settings>

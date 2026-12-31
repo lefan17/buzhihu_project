@@ -5,16 +5,42 @@
 <mapper namespace="com.example.mapper.ReportMapper">
 
     <select id="selectAll" resultType="com.example.entity.Report">
-        select r.*, u.name as reporterName, u.avatar as reporterAvatar
+        select r.*, u.name as reporterName, u.avatar as reporterAvatar, h.name as handlerName
         from report r
         left join user u
         on r.user_id = u.id
+        left join admin h
+        on r.handler_id = h.id
         <where>
             <if test="status != null">and r.status = #{status}</if>
             <if test="module != null">and r.module = #{module}</if>
         </where>
         order by r.id desc
     </select>
+
+    <select id="selectByUserId" resultType="com.example.entity.Report">
+        select r.*, u.name as reporterName, u.avatar as reporterAvatar, h.name as handlerName
+        from report r
+        left join user u on r.user_id = u.id
+        left join admin h on r.handler_id = h.id
+        where r.user_id = #{userId}
+        order by r.id desc
+    </select>
+
+    <select id="countPendingByUserAndTarget" resultType="int">
+        select count(*) from report
+        where user_id = #{userId} and module = #{module} and fid = #{fid} and status = 0
+    </select>
+
+    <!-- 仅清理“待处理(status=0)”的重复举报；已处理(status=1)的举报保留为历史/tombstone，
+         使举报人在内容被删除后仍能在“我的举报”看到处理结果与 handle_result/handler/handle_time -->
+    <delete id="deleteByFidAndModule">
+        delete from report where module = #{module} and fid = #{fid} and status = 0
+    </delete>
+
+    <delete id="deleteByUserId">
+        delete from report where user_id = #{userId}
+    </delete>
 
     <select id="selectById" resultType="com.example.entity.Report">
         select * from report where id = #{id}

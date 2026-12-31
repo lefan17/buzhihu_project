@@ -9,24 +9,24 @@
           <div style="color: #666; font-size: 13px; line-height: 22px; text-align: justify; margin-bottom: 10px">
             {{ activity.descr }}
           </div>
-          <div style="color: #666; margin-bottom: 10px"><i class="el-icon-date"></i> 时间 <span
+          <div style="color: #666; margin-bottom: 10px"><el-icon><Calendar /></el-icon> 时间 <span
               style="margin-left: 5px">{{ activity.start }} ~ {{ activity.end }}</span></div>
-          <div style="color: #666; margin-bottom: 10px"><i class="el-icon-location"></i> 地址
+          <div style="color: #666; margin-bottom: 10px"><el-icon><Location /></el-icon> 地址
             <a style="color: #2a60c9; margin-left: 5px" :href="activity.address"
                v-if="activity.form === '线上'">{{ activity.address }}</a>
             <span style="margin-left: 5px" v-else>{{ activity.address }}</span>
-            <el-tag style="margin-left: 5px" type="primary" size="mini">{{ activity.form }}</el-tag>
+            <el-tag style="margin-left: 5px" type="primary" size="small">{{ activity.form }}</el-tag>
           </div>
           <div style="display: flex; align-items: center; margin-bottom: 10px">
             <div style="flex: 1">
-              <el-tag type="info" size="mini">已报名 {{ activity.signCount || 0 }}{{ activity.maxCount ? ' / ' + activity.maxCount : '' }}</el-tag>
+              <el-tag type="info" size="small">已报名 {{ activity.signCount || 0 }}{{ activity.maxCount ? ' / ' + activity.maxCount : '' }}</el-tag>
             </div>
           </div>
           <div style="display: flex; align-items: center">
             <div style="flex: 1">
               <el-button type="primary" disabled v-if="activity.isEnd" key="已结束">已结束</el-button>
               <el-button type="success" v-else-if="activity.isSign" key="signText" @click="cancel"
-                         @mouseenter.native="signText='取消报名'" @mouseleave="signText='已报名'">{{ signText }}
+                         @mouseenter="signText='取消报名'" @mouseleave="signText='已报名'">{{ signText }}
               </el-button>
               <el-button type="primary" disabled v-else-if="activityFull" key="已满员">已满员</el-button>
               <el-button type="primary" v-else @click="sign">报 名</el-button>
@@ -51,19 +51,21 @@
       </div>
     </div>
 
-    <el-dialog title="举报内容" :visible.sync="reportVisible" width="420px" :close-on-click-modal="false">
+    <el-dialog title="举报内容" v-model="reportVisible" width="420px" :close-on-click-modal="false">
       <el-radio-group v-model="reportReason" style="margin-bottom: 12px; display: flex; flex-wrap: wrap">
-        <el-radio label="垃圾广告" style="margin: 0 12px 6px 0"></el-radio>
-        <el-radio label="违法违规" style="margin: 0 12px 6px 0"></el-radio>
-        <el-radio label="色情低俗" style="margin: 0 12px 6px 0"></el-radio>
-        <el-radio label="侵权抄袭" style="margin: 0 12px 6px 0"></el-radio>
-        <el-radio label="其他" style="margin: 0 12px 6px 0"></el-radio>
+        <el-radio value="垃圾广告" style="margin: 0 12px 6px 0">垃圾广告</el-radio>
+        <el-radio value="违法违规" style="margin: 0 12px 6px 0">违法违规</el-radio>
+        <el-radio value="色情低俗" style="margin: 0 12px 6px 0">色情低俗</el-radio>
+        <el-radio value="侵权抄袭" style="margin: 0 12px 6px 0">侵权抄袭</el-radio>
+        <el-radio value="其他" style="margin: 0 12px 6px 0">其他</el-radio>
       </el-radio-group>
       <el-input type="textarea" :rows="3" v-model="reportDetail" placeholder="补充说明（选填）"></el-input>
-      <div slot="footer">
-        <el-button @click="reportVisible = false">取 消</el-button>
-        <el-button type="primary" @click="submitReport">提交举报</el-button>
-      </div>
+      <template #footer>
+        <div>
+          <el-button @click="reportVisible = false">取 消</el-button>
+          <el-button type="primary" @click="submitReport">提交举报</el-button>
+        </div>
+      </template>
     </el-dialog>
 
     <div class="card" style="margin-bottom: 10px">
@@ -97,7 +99,8 @@ export default {
       user: JSON.parse(localStorage.getItem('xm-user') || '{}'),
       reportVisible: false,
       reportReason: '',
-      reportDetail: ''
+      reportDetail: '',
+      loadSeq: 0   // 请求序号：路由切换后丢弃旧请求的响应，避免旧活动覆盖新活动
     }
   },
   computed: {
@@ -105,12 +108,37 @@ export default {
       return this.activity.maxCount > 0 && this.activity.signCount >= this.activity.maxCount
     }
   },
+  watch: {
+    // 同一组件内跳转到另一个活动（仅 query 变化）时重新加载
+    '$route.query.activityId'(newId) {
+      if (newId === this.activityId) return
+      this.activityId = newId
+      this.init()
+    },
+    '$route.params.activityId'(newId) {
+      if (!newId || newId === this.activityId) return
+      this.activityId = newId
+      this.init()
+    }
+  },
   created() {
-    this.load()
-
-    this.$request.put('/activity/updateReadCount/' + this.activityId)
+    this.init()
   },
   methods: {
+    init() {
+      // 切换活动时清理旧数据并推进请求序号
+      const seq = ++this.loadSeq
+      this.activity = {}
+      this.signText = '已报名'
+      this.reportVisible = false
+      this.reportReason = ''
+      this.reportDetail = ''
+      if (!this.activityId) return
+      this.load(seq)
+      this.$request.put('/activity/updateReadCount/' + this.activityId).catch(() => {
+        // 阅读数更新失败不影响活动详情展示
+      })
+    },
     openReport() {
       if (!this.user.id) {
         this.$message.warning('请先登录')
@@ -134,7 +162,7 @@ export default {
         } else {
           this.$message.error(res.msg)
         }
-      })
+      }).catch(() => {})
     },
     cancel() {   // 单个删除
       this.$confirm('您确定取消报名吗？', '确认取消', {type: "warning"}).then(response => {
@@ -157,7 +185,7 @@ export default {
         } else {
           this.$message.error(res.msg)
         }
-      })
+      }).catch(() => {})
     },
     like() {
       this.$request.post('/likes/set', {fid: this.activityId, module: '活动'}).then(res => {
@@ -167,7 +195,7 @@ export default {
         } else {
           this.$message.error(res.msg)
         }
-      })
+      }).catch(() => {})
     },
     sign() {
       this.$request.post('/activitySign/add', {activityId: this.activityId}).then(res => {
@@ -177,11 +205,18 @@ export default {
         } else {
           this.$message.error(res.msg)
         }
-      })
+      }).catch(() => {})
     },
-    load() {
+    load(seq) {
+      if (seq === undefined) seq = this.loadSeq
+      if (!this.activityId) return
       this.$request.get('/activity/selectById/' + this.activityId).then(res => {
+        if (seq !== this.loadSeq) return
+        if (!res || String(res.code) !== '200') return
         this.activity = res.data || {}
+        this.signText = '已报名'
+      }).catch(() => {
+        // 错误提示已由 request 拦截器统一处理
       })
     }
   }

@@ -1,0 +1,28 @@
+# ============================================================
+# 不止乎 · 本地演示覆盖文件（仅限本地开发/演示，禁止用于生产）
+#
+# 作用：把 manager.sql（13 张表 + admin/admin、zhangsan/123456 等演示种子）挂回
+#       MySQL 首次初始化目录 /docker-entrypoint-initdb.d/01-manager.sql，
+#       且仅在数据卷（buzhihu_mysql_data）为空时执行。
+# 用法（在仓库根目录执行）：
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml --env-file deploy/.env up -d --build
+#
+# 说明：
+#   - 更新后的 manager.sql 是 V1+V2+V3 的全量快照（含最终索引与种子数据）；
+#     后端默认 baseline-version=1 会把该库当作 V1 基线并重放 V2（报重复列），
+#     因此这里为 backend 设置 SPRING_FLYWAY_BASELINE_VERSION=3，让 Flyway 把已导入的
+#     全量结构记为 V3 基线，后续 V4+ 正常增量迁移。
+#   - 该设置只适用于由更新后的 manager.sql 新建的库；已有旧库/旧数据卷（旧版
+#     manager.sql 导入、表结构停在 V1）请交给 Flyway 默认基线执行 V2、V3，不要叠加本文件。
+#   - 其余配置（端口、网络、healthcheck、卷）全部继承 docker-compose.yml。
+# ============================================================
+
+services:
+  mysql:
+    volumes:
+      # 数据卷为空时按文件名顺序执行的初始化脚本：13 张表 + 种子数据（含默认口令，仅限本地演示）
+      - ../manager.sql:/docker-entrypoint-initdb.d/01-manager.sql:ro
+
+  backend:
+    environment:
+      SPRING_FLYWAY_BASELINE_VERSION: "3"

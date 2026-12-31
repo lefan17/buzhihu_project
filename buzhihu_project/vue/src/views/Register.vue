@@ -4,16 +4,22 @@
       <div style="text-align: center; font-size: 20px; margin-bottom: 20px; color: #333">欢迎注册不知乎网络论坛</div>
       <el-form :model="form" :rules="rules" ref="formRef">
         <el-form-item prop="username">
-          <el-input size="medium" prefix-icon="el-icon-user" placeholder="请输入账号" v-model="form.username"></el-input>
+          <el-input size="large" placeholder="请输入账号" v-model="form.username">
+            <template #prefix><el-icon><User /></el-icon></template>
+          </el-input>
         </el-form-item>
-        <el-form-item size="medium" prop="password">
-          <el-input prefix-icon="el-icon-lock" placeholder="请输入密码" show-password  v-model="form.password"></el-input>
+        <el-form-item prop="password">
+          <el-input size="large" placeholder="请输入密码" show-password v-model="form.password">
+            <template #prefix><el-icon><Lock /></el-icon></template>
+          </el-input>
         </el-form-item>
-        <el-form-item size="medium" prop="confirmPass">
-          <el-input prefix-icon="el-icon-lock" placeholder="请确认密码" show-password  v-model="form.confirmPass"></el-input>
+        <el-form-item prop="confirmPass">
+          <el-input size="large" placeholder="请确认密码" show-password v-model="form.confirmPass">
+            <template #prefix><el-icon><Lock /></el-icon></template>
+          </el-input>
         </el-form-item>
         <el-form-item>
-          <el-button size="medium" style="width: 100%; background-color: #2a60c9; border-color: #2a60c9; color: white" @click="register">注 册</el-button>
+          <el-button size="large" style="width: 100%; background-color: #2a60c9; border-color: #2a60c9; color: white" @click="register">注 册</el-button>
         </el-form-item>
         <div style="display: flex; align-items: center">
           <div style="flex: 1"></div>
@@ -64,7 +70,7 @@ export default {
         if (valid) {
           // 验证通过
           this.$request.post('/register', this.form).then(res => {
-            if (res.code === '200') {
+            if (String(res.code) === '200') {
               this.$router.push('/login')  // 跳转登录页面
               this.$message.success('注册成功')
             } else {

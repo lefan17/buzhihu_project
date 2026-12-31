@@ -9,11 +9,14 @@
           <el-upload
               class="avatar-uploader"
               :action="$baseUrl + '/files/upload'"
+              :headers="{ token: user.token }"
               :show-file-list="false"
               :on-success="handleAvatarSuccess"
+              :on-error="handleUploadError"
+              :before-upload="beforeUpload"
           >
             <img v-if="user.avatar" :src="user.avatar" class="avatar" />
-            <i v-else class="el-icon-plus avatar-uploader-icon"></i>
+            <el-icon v-else class="avatar-uploader-icon"><Plus /></el-icon>
           </el-upload>
         </div>
         <el-form-item label="用户名" prop="username">
@@ -34,7 +37,7 @@
       </el-form>
     </el-card>
 
-    <el-dialog title="修改密码" :visible.sync="dialogVisible" width="30%" :close-on-click-modal="false" destroy-on-close>
+    <el-dialog title="修改密码" v-model="dialogVisible" width="30%" :close-on-click-modal="false" destroy-on-close>
       <el-form :model="user" label-width="80px" style="padding-right: 20px" :rules="rules" ref="formRef">
         <el-form-item label="原始密码" prop="password">
           <el-input show-password v-model="user.password" placeholder="原始密码"></el-input>
@@ -46,10 +49,12 @@
           <el-input show-password v-model="user.confirmPassword" placeholder="确认密码"></el-input>
         </el-form-item>
       </el-form>
-      <div slot="footer" class="dialog-footer">
-        <el-button @click="dialogVisible = false">取 消</el-button>
-        <el-button type="primary" @click="save">确 定</el-button>
-      </div>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="dialogVisible = false">取 消</el-button>
+          <el-button type="primary" @click="save">确 定</el-button>
+        </div>
+      </template>
     </el-dialog>
   </div>
 </template>
@@ -89,8 +94,18 @@ export default {
   },
   methods: {
     update() {
-      // 保存当前的用户信息到数据库
-      this.$request.put('/user/update', this.user).then(res => {
+      // 仅提交允许修改的白名单字段，避免整对象回传被用于批量赋值提权
+      const payload = {
+        id: this.user.id,
+        name: this.user.name,
+        avatar: this.user.avatar,
+        phone: this.user.phone,
+        email: this.user.email,
+        sex: this.user.sex,
+        info: this.user.info,
+        birth: this.user.birth
+      }
+      this.$request.put('/user/update', payload).then(res => {
         if (res.code === '200') {
           // 成功更新
           this.$message.success('保存成功')
@@ -105,8 +120,27 @@ export default {
       })
     },
     handleAvatarSuccess(response, file, fileList) {
+      if (String(response.code) !== '200' || !response.data) {
+        this.$message.error(response.msg || '上传失败')
+        return
+      }
       // 把user的头像属性换成上传的图片的链接
-      this.$set(this.user, 'avatar', response.data)
+      this.user.avatar = response.data
+    },
+    beforeUpload(file) {
+      if (file.size > 20 * 1024 * 1024) {
+        this.$message.error('文件大小不能超过 20MB')
+        return false
+      }
+      const ext = (file.name.split('.').pop() || '').toLowerCase()
+      if (!['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'].includes(ext)) {
+        this.$message.error('仅支持 jpg/jpeg/png/gif/webp/bmp 图片')
+        return false
+      }
+      return true
+    },
+    handleUploadError() {
+      this.$message.error('文件上传失败，请检查网络或文件类型/大小')
     },
     // 修改密码
     updatePassword() {
@@ -132,20 +166,20 @@ export default {
 </script>
 
 <style scoped>
-/deep/.el-form-item__label {
+:deep(.el-form-item__label) {
   font-weight: bold;
 }
-/deep/.el-upload {
+:deep(.el-upload) {
   border-radius: 50%;
 }
-/deep/.avatar-uploader .el-upload {
+:deep(.avatar-uploader .el-upload) {
   border: 1px dashed #d9d9d9;
   cursor: pointer;
   position: relative;
   overflow: hidden;
   border-radius: 50%;
 }
-/deep/.avatar-uploader .el-upload:hover {
+:deep(.avatar-uploader .el-upload:hover) {
   border-color: #409EFF;
 }
 .avatar-uploader-icon {

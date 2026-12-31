@@ -4,7 +4,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 
 @Configuration
 public class WebConfig implements  WebMvcConfigurer {
@@ -21,6 +21,8 @@ public class WebConfig implements  WebMvcConfigurer {
                 .excludePathPatterns("/register")
                 .excludePathPatterns("/files/**")
                 .excludePathPatterns("/error")
+                .excludePathPatterns("/actuator/health")
+                .excludePathPatterns("/actuator/health/**")
                 .excludePathPatterns("/favicon.ico")
                 .excludePathPatterns("/static/**")
                 // 前台公开浏览接口（写操作仍需登录）

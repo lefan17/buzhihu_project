@@ -50,6 +50,12 @@ public interface BlogMapper {
     List<Blog> selectCollect(Blog blog);
 
     List<Blog> selectFollow(Blog blog);
+
+    /** 删除某用户的全部博客 */
+    int deleteByUserId(Integer userId);
+
+    /** 分类被删除时把引用该分类的博客置空，避免悬挂 */
+    int clearCategory(Integer categoryId);
 }
 
 

@@ -6,11 +6,14 @@
           <el-upload
               class="avatar-uploader"
               :action="$baseUrl + '/files/upload'"
+              :headers="{ token: user.token }"
               :show-file-list="false"
               :on-success="handleAvatarSuccess"
+              :on-error="handleUploadError"
+              :before-upload="beforeUpload"
           >
             <img v-if="user.avatar" :src="user.avatar" class="avatar" />
-            <i v-else class="el-icon-plus avatar-uploader-icon"></i>
+            <el-icon v-else class="avatar-uploader-icon"><Plus /></el-icon>
           </el-upload>
         </div>
         <el-form-item label="用户名" prop="username">
@@ -47,7 +50,15 @@ export default {
   methods: {
     update() {
       // 保存当前的用户信息到数据库
-      this.$request.put('/admin/update', this.user).then(res => {
+      // 只提交允许修改的白名单字段，避免把 token/role/password 等无关字段回传
+      const payload = {
+        id: this.user.id,
+        name: this.user.name,
+        phone: this.user.phone,
+        email: this.user.email,
+        avatar: this.user.avatar
+      }
+      this.$request.put('/admin/update', payload).then(res => {
         if (res.code === '200') {
           // 成功更新
           this.$message.success('保存成功')
@@ -60,31 +71,52 @@ export default {
         } else {
           this.$message.error(res.msg)
         }
+      }).catch(() => {
+        // 错误提示已由 request 拦截器统一处理
       })
     },
     handleAvatarSuccess(response, file, fileList) {
+      if (String(response.code) !== '200' || !response.data) {
+        this.$message.error(response.msg || '上传失败')
+        return
+      }
       // 把user的头像属性换成上传的图片的链接
-      this.$set(this.user, 'avatar', response.data)
+      this.user.avatar = response.data
+    },
+    beforeUpload(file) {
+      if (file.size > 20 * 1024 * 1024) {
+        this.$message.error('文件大小不能超过 20MB')
+        return false
+      }
+      const ext = (file.name.split('.').pop() || '').toLowerCase()
+      if (!['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'].includes(ext)) {
+        this.$message.error('仅支持 jpg/jpeg/png/gif/webp/bmp 图片')
+        return false
+      }
+      return true
+    },
+    handleUploadError() {
+      this.$message.error('文件上传失败，请检查网络或文件类型/大小')
     },
   }
 }
 </script>
 
 <style scoped>
-/deep/.el-form-item__label {
+:deep(.el-form-item__label) {
   font-weight: bold;
 }
-/deep/.el-upload {
+:deep(.el-upload) {
   border-radius: 50%;
 }
-/deep/.avatar-uploader .el-upload {
+:deep(.avatar-uploader .el-upload) {
   border: 1px dashed #d9d9d9;
   cursor: pointer;
   position: relative;
   overflow: hidden;
   border-radius: 50%;
 }
-/deep/.avatar-uploader .el-upload:hover {
+:deep(.avatar-uploader .el-upload:hover) {
   border-color: #409EFF;
 }
 .avatar-uploader-icon {

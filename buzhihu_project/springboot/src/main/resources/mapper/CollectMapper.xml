@@ -21,4 +21,12 @@
         select count(*) from collect where fid = #{fid} and module = #{module}
     </select>
 
+    <delete id="deleteByFidAndModule">
+        delete from collect where fid = #{fid} and module = #{module}
+    </delete>
+
+    <delete id="deleteByUserId">
+        delete from collect where user_id = #{userId}
+    </delete>
+
 </mapper>

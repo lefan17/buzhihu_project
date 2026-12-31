@@ -3,11 +3,14 @@ package com.example.controller;
 import com.example.common.Result;
 import com.example.entity.Activity;
 import com.example.entity.Blog;
+import com.example.dto.BlogAddDTO;
+import com.example.dto.BlogUpdateDTO;
 import com.example.service.BlogService;
 import com.github.pagehelper.PageInfo;
 import org.springframework.web.bind.annotation.*;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
+import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Set;
 
@@ -25,9 +28,8 @@ public class BlogController {
      * 新增
      */
     @PostMapping("/add")
-    public Result add(@RequestBody Blog blog) {
-        blogService.add(blog);
-        return Result.success();
+    public Result add(@Valid @RequestBody BlogAddDTO dto) {
+        return Result.success(blogService.add(dto));
     }
 
     /**
@@ -52,9 +54,8 @@ public class BlogController {
      * 修改
      */
     @PutMapping("/update")
-    public Result updateById(@RequestBody Blog blog) {
-        blogService.updateById(blog);
-        return Result.success();
+    public Result updateById(@Valid @RequestBody BlogUpdateDTO dto) {
+        return Result.success(blogService.updateById(dto));
     }
 
     /**

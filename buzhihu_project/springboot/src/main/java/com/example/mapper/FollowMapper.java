@@ -22,4 +22,8 @@ public interface FollowMapper {
 
     @Select("select count(*) from follow where user_id = #{userId}")
     int countFollowing(@Param("userId") Integer userId);
+
+    /** 删除与该用户相关的全部关注关系（作为关注者或被关注者） */
+    @Delete("delete from follow where user_id = #{userId} or follow_id = #{userId}")
+    void deleteByUserId(@Param("userId") Integer userId);
 }

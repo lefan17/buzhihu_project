@@ -1,0 +1,40 @@
+# AGENTS.md · buzhihu_project
+
+## 这是什么
+
+「不止乎」内容社区（博客 + 活动），课设级：**Spring Boot 3.5.16 / Java 17 / Maven** 后端 + **Vue 3.5.48 / Element Plus 2.14.10 / Vite 7** 前端 + MySQL 8.4。闭环：内容创作 → 互动 → 运营 → 治理 → 后台看板。
+
+## 关键路径（注意两层同名目录）
+
+```text
+D:\DSH\DSH_project\buzhihu_project\        ← 仓库根（Git 根）：AGENTS.md、manager.sql、README.md、deploy/、.github/
+└─ buzhihu_project\                        ← 工程根
+   ├─ springboot\  后端，端口 9091（application.yml:2），jwt 拦截器挂在 /** 但有一批白名单（WebConfig）
+   └─ vue\         前端，Vite 开发端口 8080（vite.config.js:25），history 路由（src/router/index.js）
+```
+
+## 怎么跑
+
+1. 数据库二选一：
+   - **空库交给 Flyway**：建库 `xm-blog`（utf8mb4）后直接启动后端，Flyway 按 `V1 → V2 → V3` 建表/升级（无种子数据）；
+   - **本地演示导入种子**：新建库后导入仓库根 `manager.sql`（13 张表 + 当前全部索引 + 种子数据），**首次启动后端需设 `SPRING_FLYWAY_BASELINE_VERSION=3`**（让 Flyway 把全量快照记为 V3 基线，避免重放 V2 报重复列）；或直接用 `docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml up -d --build`（dev 覆盖文件已设该变量）。
+   - 已有旧库升级不要重导 `manager.sql`，交给 Flyway 执行 V2/V3。
+2. 后端 `cd buzhihu_project/springboot && mvn spring-boot:run`（或 IDEA 跑主类）→ 9091；`mvn test` / `mvn -B verify` 可跑 `src/test` 下 27 个测试类、310 项测试（JUnit 5 + Mockito）。
+3. 前端 `cd buzhihu_project/vue && npm ci && npm run dev` → 8080（`package.json` 有 `dev` / `build` / `preview` / `serve`，`serve` 为 `vite` 等价别名）；`npm run build` 产出 `dist/`，`npm run preview` 本地预览。
+
+## 硬约束
+
+- **旧路径作废**：历史文档写 `C:\Users\lefan\DSH_project\buzhihu_project\buzhihu_project`——已整体迁到 `D:\DSH\DSH_project\`，照抄旧路径必断。
+- 开发端口：后端 9091（`springboot/src/main/resources/application.yml:2`），前端 Vite dev server 8080（`vue/vite.config.js:25`，代理 `/login` 等 API 前缀到 `http://localhost:9091`）；前端 API 基址取 `VITE_API_BASE_URL`（`vue/src/utils/request.js`，默认留空 = 同源相对路径，开发由 Vite 代理转发），改端口别只改 request.js。
+- 库名 `xm-blog` 出现在 `application.yml` 的 JDBC URL、`deploy/docker-compose.yml` 的 `MYSQL_DATABASE`/`DB_URL` 与 `manager.sql` 使用说明中，改名需同步。
+- jwt 拦截器 `addPathPatterns("/**")`，但 `/`、`/login`、`/register`、`/files/**`、`/actuator/health` 与一批只读前台接口在 exclude 名单里——加接口时先看 `WebConfig.java`。
+- **内容作者归属（方案 A）**：普通用户发博客/活动时作者强制为本人（请求里的 `userId` 被忽略），普通用户编辑不能转移归属；管理员在管理端新建博客/活动必须选择一名普通用户作者（`userId` 必填，须为存在、未被封禁的 `USER`），管理端编辑可改归属、不传 `userId` 则保持原归属。前端 `vue/src/views/manager/Blog.vue`、`Activity.vue` 已加「发布人」下拉（数据来自 `/user/selectAll`，过滤封禁用户）；`ActivityMapper.xml` 的 `updateById` 已支持更新 `user_id`。
+- 生产 Compose 不挂载 `manager.sql`、不自动导入种子数据（`admin/admin`、`zhangsan/123456`、`lisi/123456` 仅本地演示）；`deploy/.env` 含真实密码/密钥，不要提交到 git。
+- `node_modules/`、`files/`、`*.zip` 是依赖/素材，不作为修改目标。
+
+## 已知坑
+
+- 同目录 `会话交接摘要.md` 是历史交接记录（可能已过时，涉及技术栈/测试/脚本的描述以当前代码为准）。
+- **不要重导 `manager.sql` 来升级已有库**：它会 DROP 并重建 13 张业务表（丢数据），且与 `flyway_schema_history` 不一致；结构升级交给 Flyway（V2/V3）。新库用 Flyway 或更新后的全量 `manager.sql`（首次启动设 `SPRING_FLYWAY_BASELINE_VERSION=3`）。
+- 后端 `prod` profile 的 `DB_URL` 必须在环境变量/Compose 中显式提供（`application-prod.yml` 未覆盖 `spring.datasource.url`，不设会回退本地 `localhost:3306` 默认）；`MYSQL_ROOT_PASSWORD`、`JWT_SECRET` 在 compose 中必填（`DB_PASSWORD` 直接复用 `MYSQL_ROOT_PASSWORD`）。
+- 仓库根 `.gitignore` 忽略 `.env.*` 并保留 `!.env.example`；`.dockerignore` 排除前端构建期环境文件（`vue/.env.production`、`vue/.env.development`）。

@@ -1,0 +1,171 @@
+{
+  "prefix": "t13r_1794403817",
+  "total": 15,
+  "pass": 15,
+  "fail": 0,
+  "results": [
+    {
+      "name": "R-104 32并发报名名额=1",
+      "passed": true,
+      "evidence": {
+        "success": 1,
+        "state": {
+          "sign_rows": 1,
+          "sign_count": 1
+        },
+        "codes": {
+          "5008": 31,
+          "200": 1
+        }
+      }
+    },
+    {
+      "name": "R-104 并发取消幂等",
+      "passed": true,
+      "evidence": {
+        "state": {
+          "sign_rows": 0,
+          "sign_count": 0
+        },
+        "success": 12
+      }
+    },
+    {
+      "name": "R-104 管理员删报名回补",
+      "passed": true,
+      "evidence": {
+        "state": {
+          "sign_rows": 0,
+          "sign_count": 0
+        }
+      }
+    },
+    {
+      "name": "R-105 系统活动BAN拒绝且不错封",
+      "passed": true,
+      "evidence": {
+        "activity_user_id": "NULL",
+        "handle_code": "400",
+        "user1_status": "0"
+      }
+    },
+    {
+      "name": "R-111 DELETE后处理结果保留",
+      "passed": true,
+      "evidence": {
+        "report_rows": 1,
+        "myReports": [
+          {
+            "id": 2,
+            "result": "DELETE"
+          }
+        ]
+      }
+    },
+    {
+      "name": "R-109/R-104 用户级联与计数",
+      "passed": true,
+      "evidence": {
+        "orphan_notifications": 0,
+        "orphan_reports": 0,
+        "activity": {
+          "sign_rows": 0,
+          "sign_count": 0
+        }
+      }
+    },
+    {
+      "name": "R-112 非可信XFF不得绕过",
+      "passed": true,
+      "evidence": {
+        "locked_same_ip": "429",
+        "spoofed_new_xff": "429",
+        "wrong_codes": [
+          "5003",
+          "5003",
+          "5003",
+          "5003",
+          "5003"
+        ]
+      }
+    },
+    {
+      "name": "R-103 通知故障不回滚评论",
+      "passed": true,
+      "evidence": {
+        "code": "200",
+        "comment_rows": 1
+      }
+    },
+    {
+      "name": "R-111 同号IGNORE回执",
+      "passed": true,
+      "evidence": {
+        "shared_id": 46,
+        "handle_code": "200",
+        "system_receipts": 1,
+        "actor_id": "NULL"
+      }
+    },
+    {
+      "name": "R-111 同号DELETE回执",
+      "passed": true,
+      "evidence": {
+        "handle_code": "200",
+        "system_receipts": 1,
+        "fid": 8
+      }
+    },
+    {
+      "name": "R-111 同号BAN回执",
+      "passed": true,
+      "evidence": {
+        "handle_code": "200",
+        "system_receipts": 1,
+        "author_status_before_unban": "1"
+      }
+    },
+    {
+      "name": "R-109 删用户不得误删管理员给他人通知",
+      "passed": true,
+      "evidence": {
+        "before": 1,
+        "after": 1,
+        "system_actor_id": "NULL",
+        "recipient": 47
+      }
+    },
+    {
+      "name": "R-109 USER触发通知仍清理",
+      "passed": true,
+      "evidence": {
+        "before": 1,
+        "after": 0,
+        "actor_id": 46,
+        "recipient": 47
+      }
+    },
+    {
+      "name": "R-106 匿名活动四字段",
+      "passed": true,
+      "evidence": {
+        "values": [
+          false,
+          false,
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "name": "R-113 正文命中搜索",
+      "passed": true,
+      "evidence": {
+        "ids": [
+          1
+        ],
+        "code": "200"
+      }
+    }
+  ]
+}

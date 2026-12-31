@@ -1,13 +1,5 @@
-import Vue from 'vue'
-import VueRouter from 'vue-router'
-
-Vue.use(VueRouter)
-
-// 解决导航栏或者底部导航tabBar中的vue-router在3.0版本以上频繁点击菜单报错的问题。
-const originalPush = VueRouter.prototype.push
-VueRouter.prototype.push = function push(location) {
-    return originalPush.call(this, location).catch(err => err)
-}
+import { createRouter, createWebHistory } from 'vue-router'
+import { getStoredUser } from '@/utils/auth'
 
 const routes = [
     {
@@ -44,7 +36,7 @@ const routes = [
             },
             {
                 path: 'user',
-                name: 'User',
+                name: 'ManagerUser',
                 meta: {name: '用户信息'},
                 component: () => import('../views/manager/User')
             },
@@ -62,7 +54,7 @@ const routes = [
             },
             {
                 path: 'activity',
-                name: 'Activity',
+                name: 'ManagerActivity',
                 meta: {name: '活动信息'},
                 component: () => import('../views/manager/Activity')
             },
@@ -85,6 +77,7 @@ const routes = [
         path: '/front',
         name: 'Front',
         component: () => import('../views/Front.vue'),
+        redirect: '/front/home',
         children: [
             {path: 'home', name: 'FHome', meta: {name: '系统首页'}, component: () => import('../views/front/Home')},
             {
@@ -135,29 +128,41 @@ const routes = [
                 meta: {name: '博客编辑'},
                 component: () => import('../views/front/NewBlog')
             },
+            {
+                path: 'myReports',
+                name: 'MyReports',
+                meta: {name: '我的举报'},
+                component: () => import('../views/front/MyReports')
+            },
         ]
     },
     {path: '/login', name: 'Login', meta: {name: '登录'}, component: () => import('../views/Login.vue')},
     {path: '/register', name: 'Register', meta: {name: '注册'}, component: () => import('../views/Register.vue')},
-    {path: '*', name: 'NotFound', meta: {name: '无法访问'}, component: () => import('../views/404.vue')},
+    {path: '/:pathMatch(.*)*', name: 'NotFound', meta: {name: '无法访问'}, component: () => import('../views/404.vue')},
 ]
 
-const router = new VueRouter({
-    mode: 'history',
-    base: process.env.BASE_URL,
+const router = createRouter({
+    history: createWebHistory(import.meta.env.BASE_URL),
     routes
 })
 
-// 路由守卫：后台管理区域需要登录且角色为 ADMIN；前台允许匿名浏览
+// 需要登录才能访问的前台页面（其余前台页面如 /front/home、/front/blogDetail、/front/activity、/front/user 允许匿名浏览）
+const FRONT_AUTH_PATHS = ['/front/person', '/front/newBlog', '/front/myReports', '/front/follow']
+
+// 路由守卫：后台管理区域需要登录且角色为 ADMIN；前台普通页面允许匿名浏览
 router.beforeEach((to, from, next) => {
-  const user = JSON.parse(localStorage.getItem('xm-user') || '{}')
+  const user = getStoredUser()
   // 登录/注册页与 404 页面放行
   if (to.path === '/login' || to.path === '/register' || to.name === 'NotFound') {
     next()
     return
   }
-  // 前台页面允许匿名浏览
+  // 前台页面：公开页面放行，需登录页面匿名访问时跳登录并记录回跳地址
   if (to.path.startsWith('/front')) {
+    if (FRONT_AUTH_PATHS.includes(to.path) && !user.id) {
+      next({ path: '/login', query: { redirect: to.fullPath } })
+      return
+    }
     next()
     return
   }

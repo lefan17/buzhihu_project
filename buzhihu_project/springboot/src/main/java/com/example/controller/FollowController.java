@@ -5,7 +5,7 @@ import com.example.entity.Follow;
 import com.example.service.FollowService;
 import org.springframework.web.bind.annotation.*;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 
 /**
  * 关注接口

@@ -1,0 +1,142 @@
+# ============================================================
+# 不止乎 · Docker Compose 部署（Compose v2 规范，不写 version 字段）
+#
+# 用法（在仓库根目录执行）：
+#   cp deploy/.env.example deploy/.env
+#   # 编辑 deploy/.env：设置必填的 MYSQL_ROOT_PASSWORD / JWT_SECRET，并按需设置 CORS_ALLOWED_ORIGINS 等
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+#   访问 http://<宿主机IP>:<PUBLIC_PORT>（默认 8080）
+#
+# 本地演示（额外挂载 manager.sql 种子数据；仅限本地，禁止用于生产）：
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml --env-file deploy/.env up -d --build
+#
+# 只做语法校验（不需要 docker 守护进程）：
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/.env.example config
+#
+# 说明：
+#   - 所有 build 的 context 都是仓库根（..），Dockerfile 位于 deploy/；
+#   - deploy/.env 含真实密码/密钥，不要提交到 git（CI 只构建产物、不构建镜像）；
+#   - 必填校验：MYSQL_ROOT_PASSWORD、JWT_SECRET 未设置时 compose 直接报错退出；
+#   - 生产不挂载 manager.sql：数据库 xm-blog 由 MYSQL_DATABASE 在首次初始化时创建为空库，
+#     表结构由后端启动时 Flyway（V1 → V2 → V3）创建/升级，不会自动导入 admin/admin 等默认口令种子；
+#     本地演示请叠加 docker-compose.dev.yml 挂回种子脚本。
+# ============================================================
+
+name: buzhihu
+
+services:
+  # ---------- MySQL 8.4 (LTS) ----------
+  mysql:
+    image: mysql:8.4
+    container_name: buzhihu-mysql
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+08:00
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}"
+      MYSQL_DATABASE: xm-blog
+      TZ: Asia/Shanghai
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      # 用 MYSQL_PWD 环境变量传密码，避免密码出现在进程命令行
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    # 默认不把 3306 发布到宿主机；本机排障可临时取消注释：
+    # ports:
+    #   - "127.0.0.1:3306:3306"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ---------- 后端 Spring Boot 3.5.16 / Java 17（容器内 9091） ----------
+  backend:
+    build:
+      context: ..
+      dockerfile: deploy/backend.Dockerfile
+    image: buzhihu-backend:latest
+    container_name: buzhihu-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: "jdbc:mysql://mysql:3306/xm-blog?useUnicode=true&characterEncoding=utf-8&allowMultiQueries=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai"
+      DB_USERNAME: ${DB_USERNAME:-root}
+      # 库账号默认 root，口令直接复用必填的 MYSQL_ROOT_PASSWORD（未设置时 compose 报错退出）
+      DB_PASSWORD: "${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}"
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET is required (>=32 bytes)}"
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:${PUBLIC_PORT:-8080}}
+      # 可信代理 IP 列表（逗号分隔，对应 Spring 的 trusted-proxies；为空=不信任任何转发头）。
+      # 经 frontend Nginx 反代时应设为 Nginx 的 IP，否则后端看到的 remoteAddr 都是 Nginx，
+      # 所有请求共享同一登录限流键；当前实现为精确 IP 匹配（不支持 CIDR）。
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      JAVA_OPTS: ${JAVA_OPTS:--Xms256m -Xmx512m}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      UPLOAD_DIR: /app/files
+      TZ: Asia/Shanghai
+    volumes:
+      # 上传图片持久化：UPLOAD_DIR=/app/files → 命名卷 uploads（首次创建空卷时 Docker 会复制镜像内 /app/files 的种子图）
+      - uploads:/app/files
+    # 9091 不发布到宿主机，只经 frontend（Nginx 80）反代访问；排障时可临时取消注释：
+    # ports:
+    #   - "127.0.0.1:9091:9091"
+    healthcheck:
+      # 依赖后端 actuator：/actuator/health 已免 JWT 鉴权（WebConfig 白名单），且只暴露 health；
+      # 运行镜像不安装 curl（避免构建期依赖 apt 源），改用基础镜像自带的 bash 内建 /dev/tcp 发 HTTP/1.0 探测；
+      # grep 匹配响应体中的 "status":"UP"。首次启动含 Flyway 迁移，start_period 给足 90s。
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9091 && printf 'GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 && grep -q '"status":"UP"' <&3
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ---------- 前端 Nginx（SPA + 反代，容器内 80，宿主机 PUBLIC_PORT） ----------
+  frontend:
+    build:
+      context: ..
+      dockerfile: deploy/frontend.Dockerfile
+    image: buzhihu-frontend:latest
+    container_name: buzhihu-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${PUBLIC_PORT:-8080}:80"
+    healthcheck:
+      # nginx:alpine 自带 BusyBox wget；访问首页 index.html 判断静态站点可用
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  mysql_data:
+    name: buzhihu_mysql_data
+  uploads:
+    name: buzhihu_uploads

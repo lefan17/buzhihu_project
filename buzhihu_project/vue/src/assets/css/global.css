@@ -35,6 +35,47 @@ a {
     width: 100% !important;
 }
 
+/* 博客/活动正文展示（wangEditor 5 输出，替代 wangEditor 4 自带的 .w-e-text 样式） */
+.w-e-text {
+    word-break: break-word;
+    line-height: 1.75;
+    color: #333;
+}
+.w-e-text p {
+    margin: 0 0 10px;
+}
+.w-e-text h1, .w-e-text h2, .w-e-text h3, .w-e-text h4, .w-e-text h5 {
+    margin: 18px 0 10px;
+}
+.w-e-text ul, .w-e-text ol {
+    padding-left: 24px;
+    margin: 0 0 10px;
+}
+.w-e-text blockquote {
+    margin: 10px 0;
+    padding: 10px 15px;
+    border-left: 4px solid #d0e5f2;
+    background-color: #f5f7fa;
+}
+.w-e-text pre {
+    margin: 10px 0;
+    padding: 12px 15px;
+    border-radius: 5px;
+    overflow-x: auto;
+}
+.w-e-text code {
+    font-family: Consolas, Monaco, monospace;
+}
+.w-e-text table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 10px 0;
+}
+.w-e-text table th, .w-e-text table td {
+    border: 1px solid #ddd;
+    padding: 6px 10px;
+}
+
 .line2 {
     word-break: break-all;
     text-overflow: ellipsis;

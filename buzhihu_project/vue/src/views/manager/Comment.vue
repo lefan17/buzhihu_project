@@ -23,9 +23,9 @@
         <el-table-column prop="fid" label="关联ID"></el-table-column>
         <el-table-column prop="module" label="模块"></el-table-column>
         <el-table-column label="操作" align="center" width="180">
-          <template v-slot="scope">
-            <el-button size="mini" type="primary" plain @click="handleEdit(scope.row)">编辑</el-button>
-            <el-button size="mini" type="danger" plain @click="del(scope.row.id)">删除</el-button>
+          <template #default="scope">
+            <el-button size="small" type="primary" plain @click="handleEdit(scope.row)">编辑</el-button>
+            <el-button size="small" type="danger" plain @click="del(scope.row.id)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -34,7 +34,7 @@
         <el-pagination
             background
             @current-change="handleCurrentChange"
-            :current-page="pageNum"
+            v-model:current-page="pageNum"
             :page-sizes="[5, 10, 20]"
             :page-size="pageSize"
             layout="total, prev, pager, next"
@@ -44,7 +44,7 @@
     </div>
 
 
-    <el-dialog title="信息" :visible.sync="fromVisible" width="40%" :close-on-click-modal="false" destroy-on-close>
+    <el-dialog title="信息" v-model="fromVisible" width="40%" :close-on-click-modal="false" destroy-on-close>
       <el-form :model="form" label-width="100px" style="padding-right: 50px" :rules="rules" ref="formRef">
         <el-form-item label="内容" prop="content">
           <el-input v-model="form.content" placeholder="内容"></el-input>
@@ -68,10 +68,12 @@
           <el-input v-model="form.module" placeholder="模块"></el-input>
         </el-form-item>
       </el-form>
-      <div slot="footer" class="dialog-footer">
-        <el-button @click="fromVisible = false">取 消</el-button>
-        <el-button type="primary" @click="save">确 定</el-button>
-      </div>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="fromVisible = false">取 消</el-button>
+          <el-button type="primary" @click="save">确 定</el-button>
+        </div>
+      </template>
     </el-dialog>
 
 
@@ -91,7 +93,21 @@ export default {
       fromVisible: false,
       form: {},
       user: JSON.parse(localStorage.getItem('xm-user') || '{}'),
-      rules: {},
+      rules: {
+        content: [
+          { required: true, message: '请输入内容', trigger: 'blur' },
+          {
+            validator: (rule, value, callback) => {
+              if (!value || !String(value).trim()) {
+                callback(new Error('请输入内容'))
+              } else {
+                callback()
+              }
+            },
+            trigger: 'blur'
+          }
+        ]
+      },
       ids: []
     }
   },
@@ -122,6 +138,8 @@ export default {
             } else {
               this.$message.error(res.msg)  // 弹出错误的信息
             }
+          }).catch(() => {
+            // 错误提示已由 request 拦截器统一处理
           })
         }
       })
@@ -168,8 +186,11 @@ export default {
           userName: this.userName,
         }
       }).then(res => {
+        if (!res || String(res.code) !== '200') return
         this.tableData = res.data?.list
         this.total = res.data?.total
+      }).catch(() => {
+        // 错误提示已由 request 拦截器统一处理
       })
     },
     reset() {

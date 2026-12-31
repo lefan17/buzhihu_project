@@ -59,6 +59,16 @@
         where root_id = #{rootId}
     </delete>
 
+    <delete id="deleteByFidAndModule">
+        delete from comment
+        where fid = #{fid} and module = #{module}
+    </delete>
+
+    <delete id="deleteByUserId">
+        delete from comment
+        where user_id = #{userId}
+    </delete>
+
     <insert id="insert" parameterType="com.example.entity.Comment" useGeneratedKeys="true" keyProperty="id">
         insert into comment
         <trim prefix="(" suffix=")" suffixOverrides=",">

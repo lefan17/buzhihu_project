@@ -1,5 +1,7 @@
 package com.example.entity;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 /**
  * 角色用户父类
  */
@@ -9,7 +11,8 @@ public class Account {
     private String username;
     /** 名称 */
     private String name;
-    /** 密码 */
+    /** 密码（只写不读，序列化时永不返回给前端） */
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String password;
     /** 角色标识 */
     private String role;
@@ -22,6 +25,10 @@ public class Account {
     private String status;
 
     private String token;
+
+    /** 改密时递增，旧 JWT 随即失效；不对外序列化。 */
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    private Integer tokenVersion;
 
     public Integer getId() {
         return id;
@@ -93,5 +100,13 @@ public class Account {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public Integer getTokenVersion() {
+        return tokenVersion;
+    }
+
+    public void setTokenVersion(Integer tokenVersion) {
+        this.tokenVersion = tokenVersion;
     }
 }

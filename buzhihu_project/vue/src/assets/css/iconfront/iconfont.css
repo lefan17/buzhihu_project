@@ -13,11 +13,3 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-.el-icon-like:before {
-  content: "\6c";
-}
-
-.el-icon-eye:before {
-  content: "\e6b0";
-}
-

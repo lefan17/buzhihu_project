@@ -4,6 +4,7 @@ public enum ResultCodeEnum {
     SUCCESS("200", "成功"),
 
     PARAM_ERROR("400", "参数异常"),
+    NOT_FOUND("404", "资源不存在"),
     TOKEN_INVALID_ERROR("401", "无效的token"),
     TOKEN_CHECK_ERROR("401", "token验证失败，请重新登录"),
     PARAM_LOST_ERROR("4001", "参数缺失"),
@@ -17,7 +18,11 @@ public enum ResultCodeEnum {
     PARAM_PASSWORD_ERROR("5005", "原密码输入错误"),
     ACTIVITY_SIGN_ERROR("5006", "活动已报名"),
     USER_BANNED("5007", "账号已被封禁，请联系管理员"),
-    ACTIVITY_FULL("5008", "活动报名人数已满");
+    ACTIVITY_FULL("5008", "活动报名人数已满"),
+    ACTIVITY_ENDED("5009", "活动已结束，无法报名"),
+    ACTIVITY_NOT_EXIST("5010", "活动不存在"),
+    FILE_TYPE_ERROR("4002", "文件类型不支持"),
+    FILE_UPLOAD_ERROR("4003", "文件上传失败");
 
     public String code;
     public String msg;

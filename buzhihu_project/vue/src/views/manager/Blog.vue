@@ -20,7 +20,7 @@
         <el-table-column prop="title" label="标题" show-overflow-tooltip></el-table-column>
         <el-table-column prop="descr" label="简介" show-overflow-tooltip></el-table-column>
         <el-table-column prop="cover" label="封面">
-          <template v-slot="scope">
+          <template #default="scope">
             <div style="display: flex; align-items: center">
               <el-image style="width: 50px; height: 50px; border-radius: 5px" v-if="scope.row.cover"
                         :src="scope.row.cover" :preview-src-list="[scope.row.cover]"></el-image>
@@ -29,17 +29,17 @@
         </el-table-column>
         <el-table-column prop="categoryName" label="分类"></el-table-column>
         <el-table-column prop="tags" label="标签">
-          <template v-slot="scope">
-            <el-tag v-for="item in JSON.parse(scope.row.tags || '[]')" :key="item" style="margin-right: 5px">{{ item }}</el-tag>
+          <template #default="scope">
+            <el-tag v-for="tag in parseTags(scope.row.tags)" :key="tag" style="margin-right: 5px">{{ tag }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="userName" label="发布人"></el-table-column>
         <el-table-column prop="date" label="发布日期"></el-table-column>
         <el-table-column prop="readCount" label="浏览量"></el-table-column>
         <el-table-column label="操作" align="center" width="180">
-          <template v-slot="scope">
-            <el-button size="mini" type="primary" plain @click="handleEdit(scope.row)">编辑</el-button>
-            <el-button size="mini" type="danger" plain @click="del(scope.row.id)">删除</el-button>
+          <template #default="scope">
+            <el-button size="small" type="primary" plain @click="handleEdit(scope.row)">编辑</el-button>
+            <el-button size="small" type="danger" plain @click="del(scope.row.id)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -48,7 +48,7 @@
         <el-pagination
             background
             @current-change="handleCurrentChange"
-            :current-page="pageNum"
+            v-model:current-page="pageNum"
             :page-sizes="[5, 10, 20]"
             :page-size="pageSize"
             layout="total, prev, pager, next"
@@ -58,7 +58,7 @@
     </div>
 
 
-    <el-dialog title="信息" :visible.sync="fromVisible" width="60%" :close-on-click-modal="false" destroy-on-close>
+    <el-dialog title="信息" v-model="fromVisible" width="60%" :close-on-click-modal="false" destroy-on-close @closed="handleDialogClosed">
       <el-form :model="form" label-width="100px" style="padding-right: 50px" :rules="rules" ref="formRef">
         <el-form-item label="标题" prop="title">
           <el-input v-model="form.title" placeholder="标题"></el-input>
@@ -72,6 +72,8 @@
               :headers="{ token: user.token }"
               list-type="picture"
               :on-success="handleCoverSuccess"
+              :on-error="handleUploadError"
+              :before-upload="beforeUpload"
           >
             <el-button type="primary">上传封面</el-button>
           </el-upload>
@@ -79,6 +81,11 @@
         <el-form-item label="分类" prop="categoryId">
           <el-select v-model="form.categoryId" style="width: 100%">
             <el-option v-for="item in categoryList" :key="item.id" :value="item.id" :label="item.name"></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="发布人" prop="userId">
+          <el-select v-model="form.userId" filterable placeholder="请选择作者（普通用户）" style="width: 100%">
+            <el-option v-for="item in authorList" :key="item.id" :value="item.id" :label="authorLabel(item)"></el-option>
           </el-select>
         </el-form-item>
         <el-form-item label="标签" prop="tags">
@@ -95,13 +102,29 @@
           </el-select>
         </el-form-item>
         <el-form-item label="内容" prop="content">
-          <div id="editor"></div>
+          <div style="width: 100%; border: 1px solid #dcdfe6; z-index: 0">
+            <Toolbar
+                style="border-bottom: 1px solid #dcdfe6"
+                :editor="editorRef"
+                :default-config="toolbarConfig"
+                mode="default"
+            />
+            <Editor
+                style="height: 380px; overflow-y: hidden;"
+                v-model="valueHtml"
+                :default-config="editorConfig"
+                mode="default"
+                @onCreated="handleCreated"
+            />
+          </div>
         </el-form-item>
       </el-form>
-      <div slot="footer" class="dialog-footer">
-        <el-button @click="fromVisible = false">取 消</el-button>
-        <el-button type="primary" @click="save">确 定</el-button>
-      </div>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="fromVisible = false">取 消</el-button>
+          <el-button type="primary" @click="save">确 定</el-button>
+        </div>
+      </template>
     </el-dialog>
 
 
@@ -109,11 +132,25 @@
 </template>
 
 <script>
-import E from "wangeditor"
-import hljs from 'highlight.js'
+import { shallowRef, onBeforeUnmount } from 'vue'
+import { Editor, Toolbar } from '@wangeditor/editor-for-vue'
+import '@wangeditor/editor/dist/css/style.css'
+import axios from 'axios'
+import { parseTags } from '@/utils/format'
 
 export default {
   name: "Blog",
+  components: { Editor, Toolbar },
+  setup() {
+    const editorRef = shallowRef(null)
+    onBeforeUnmount(() => {
+      if (editorRef.value) {
+        editorRef.value.destroy()
+      }
+      editorRef.value = null
+    })
+    return { editorRef }
+  },
   data() {
     return {
       tableData: [],  // 所有的数据
@@ -126,37 +163,119 @@ export default {
       fromVisible: false,
       form: {},
       user: JSON.parse(localStorage.getItem('xm-user') || '{}'),
-      rules: {},
+      rules: {
+        title: [
+          { required: true, message: '请输入标题', trigger: 'blur' },
+        ],
+        userId: [
+          { required: true, message: '请选择作者', trigger: 'change' },
+        ],
+        categoryId: [
+          { required: true, message: '请选择分类', trigger: 'change' },
+        ],
+        content: [
+          {
+            validator: (rule, value, callback) => {
+              if (this.hasContent(this.valueHtml)) {
+                callback()
+              } else {
+                callback(new Error('请输入内容'))
+              }
+            },
+            trigger: 'change',
+          },
+        ],
+      },
       ids: [],
       categoryList: [],
+      authorList: [],
       tagsArr: [],
-      editor: null
+      valueHtml: '',
+      toolbarConfig: {},
+      editorConfig: {
+        placeholder: '请输入内容...',
+        MENU_CONF: {
+          uploadImage: {
+            customUpload: (file, insertFn) => {
+              const formData = new FormData()
+              formData.append('file', file)
+              axios.post(this.$baseUrl + '/files/editor/upload', formData, {
+                headers: { token: this.user.token || '' }
+              }).then(res => {
+                const body = res.data || {}
+                if (String(body.errno) !== '0') {
+                  this.$message.error(body.message || '图片上传失败')
+                  return
+                }
+                const list = Array.isArray(body.data) ? body.data : [body.data]
+                const item = list[0] || {}
+                const url = item.url || item.href || ''
+                if (url) {
+                  insertFn(url, item.alt || '', item.href || url)
+                } else {
+                  this.$message.error('图片上传失败：返回数据缺少 url')
+                }
+              }).catch(() => {
+                this.$message.error('图片上传失败')
+              })
+            }
+          }
+        }
+      }
     }
   },
   created() {
     this.load(1)
+    this.loadUsers()
   },
   methods: {
+    loadUsers() {
+      this.$request.get('/user/selectAll').then(res => {
+        if (!res || String(res.code) !== '200') return
+        // 作者必须是普通用户且未被封禁（status="1" 为封禁）
+        this.authorList = (res.data || []).filter(u => String(u.role) !== 'ADMIN' && String(u.status) !== '1')
+      }).catch(() => {
+        // 错误提示已由 request 拦截器统一处理
+      })
+    },
+    authorLabel(item) {
+      const name = item.name || item.username || ('用户#' + item.id)
+      return item.username ? `${name}（${item.username}）` : name
+    },
+    parseTags,
+    hasContent(html) {
+      const raw = html || ''
+      const text = raw.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, '').trim()
+      // 纯文本非空，或包含图片，视为有内容（空编辑器会返回 <p><br></p>）
+      return text.length > 0 || /<img\b/i.test(raw)
+    },
+    handleCreated(editor) {
+      this.editorRef = editor
+    },
+    handleDialogClosed() {
+      // 弹窗 destroy-on-close 会卸载编辑器组件，这里主动销毁 wangEditor 实例避免内存泄漏
+      if (this.editorRef) {
+        this.editorRef.destroy()
+        this.editorRef = null
+      }
+    },
     handleAdd() {   // 新增数据
       this.form = {}  // 新增数据的时候清空数据
       this.tagsArr = []
-      this.setRichText()
+      this.valueHtml = ''
       this.fromVisible = true   // 打开弹窗
     },
     handleEdit(row) {   // 编辑数据
       this.form = JSON.parse(JSON.stringify(row))  // 给form对象赋值  注意要深拷贝数据
-      this.tagsArr = JSON.parse(this.form.tags || '[]')
+      this.tagsArr = parseTags(this.form.tags)
+      this.valueHtml = this.form.content || ''
       this.fromVisible = true   // 打开弹窗
-      this.setRichText()
-      setTimeout(() => {
-        this.editor.txt.html(this.form.content)
-      }, 0)
     },
     save() {   // 保存按钮触发的逻辑  它会触发新增或者更新
       this.$refs.formRef.validate((valid) => {
         if (valid) {
           this.form.tags = JSON.stringify(this.tagsArr)  // 把json数组转换成json字符串存到数据库
-          this.form.content = this.editor.txt.html()
+          this.form.content = this.valueHtml
           this.$request({
             url: this.form.id ? '/blog/update' : '/blog/add',
             method: this.form.id ? 'PUT' : 'POST',
@@ -169,6 +288,8 @@ export default {
             } else {
               this.$message.error(res.msg)  // 弹出错误的信息
             }
+          }).catch(() => {
+            // 错误提示已由 request 拦截器统一处理
           })
         }
       })
@@ -217,12 +338,17 @@ export default {
           userName: this.userName,
         }
       }).then(res => {
+        if (!res || String(res.code) !== '200') return
         this.tableData = res.data?.list
         this.total = res.data?.total
+      }).catch(() => {
+        // 错误提示已由 request 拦截器统一处理
       })
 
       this.$request.get('/category/selectAll').then(res => {
         this.categoryList = res.data || []
+      }).catch(() => {
+        // 错误提示已由 request 拦截器统一处理
       })
     },
     reset() {
@@ -234,23 +360,29 @@ export default {
     handleCurrentChange(pageNum) {
       this.load(pageNum)
     },
-    handleCoverSuccess(res) {
+    handleCoverSuccess(res, file, fileList) {
+      if (String(res.code) !== '200' || !res.data) {
+        this.$message.error(res.msg || '上传失败')
+        const idx = (fileList || []).indexOf(file)
+        if (idx > -1) fileList.splice(idx, 1)
+        return
+      }
       this.form.cover = res.data
     },
-    setRichText() {
-      this.$nextTick(() => {
-        this.editor = new E(`#editor`)
-        this.editor.highlight = hljs
-        this.editor.config.uploadImgServer = this.$baseUrl + '/files/editor/upload'
-        this.editor.config.uploadFileName = 'file'
-        this.editor.config.uploadImgHeaders = {
-          token: this.user.token
-        }
-        this.editor.config.uploadImgParams = {
-          type: 'img',
-        }
-        this.editor.create()  // 创建
-      })
+    beforeUpload(file) {
+      if (file.size > 20 * 1024 * 1024) {
+        this.$message.error('文件大小不能超过 20MB')
+        return false
+      }
+      const ext = (file.name.split('.').pop() || '').toLowerCase()
+      if (!['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'].includes(ext)) {
+        this.$message.error('仅支持 jpg/jpeg/png/gif/webp/bmp 图片')
+        return false
+      }
+      return true
+    },
+    handleUploadError() {
+      this.$message.error('文件上传失败，请检查网络或文件类型/大小')
     },
   }
 }

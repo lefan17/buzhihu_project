@@ -1,0 +1,131 @@
+{
+  "prefix": "t8r_1794401458",
+  "total": 11,
+  "pass": 6,
+  "fail": 5,
+  "results": [
+    {
+      "name": "R-B2 全字段防批量赋值",
+      "passed": true,
+      "evidence": {
+        "before": "USER|0|t8r_1794401458_profile|2026-11-11",
+        "after": "USER|0|t8r_1794401458_profile|2026-11-11",
+        "old_password_code": "200",
+        "new_password_code": "5003"
+      }
+    },
+    {
+      "name": "R-102 改密角色取 token",
+      "passed": true,
+      "evidence": {
+        "update_code": "200",
+        "admin_old_password_code": "200",
+        "user_new_password_code": "200"
+      }
+    },
+    {
+      "name": "R-104 32并发报名名额=1",
+      "passed": true,
+      "evidence": {
+        "success": 1,
+        "state": {
+          "sign_rows": 1,
+          "sign_count": 1
+        },
+        "codes": {
+          "5008": 31,
+          "200": 1
+        }
+      }
+    },
+    {
+      "name": "R-104 并发取消幂等",
+      "passed": true,
+      "evidence": {
+        "state": {
+          "sign_rows": 0,
+          "sign_count": 0
+        },
+        "success": 12
+      }
+    },
+    {
+      "name": "R-104 管理员删报名回补计数",
+      "passed": false,
+      "evidence": {
+        "state": {
+          "sign_rows": 0,
+          "sign_count": 1
+        }
+      }
+    },
+    {
+      "name": "R-105 活动 BAN 不错封同号 USER",
+      "passed": false,
+      "evidence": {
+        "activity_user_id": 1,
+        "same_id_user_status": "1",
+        "handle_code": "200",
+        "admin_login_code": "200"
+      }
+    },
+    {
+      "name": "R-111 DELETE 后举报结果可查",
+      "passed": false,
+      "evidence": {
+        "report_rows": 0,
+        "myReports_ids": [],
+        "my_code": "200"
+      }
+    },
+    {
+      "name": "R-109/R-104 用户级联完整",
+      "passed": false,
+      "evidence": {
+        "orphan_notifications": 1,
+        "orphan_reports": 1,
+        "activity": {
+          "sign_rows": 0,
+          "sign_count": 1
+        }
+      }
+    },
+    {
+      "name": "R-112 非可信 XFF 不得绕过锁定",
+      "passed": false,
+      "evidence": {
+        "locked_same_ip": "429",
+        "spoofed_new_xff": "200",
+        "wrong_codes": [
+          "5003",
+          "5003",
+          "5003",
+          "5003",
+          "5003"
+        ]
+      }
+    },
+    {
+      "name": "R-106 匿名活动四字段",
+      "passed": true,
+      "evidence": {
+        "values": [
+          false,
+          false,
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "name": "R-113 正文命中搜索",
+      "passed": true,
+      "evidence": {
+        "ids": [
+          1
+        ],
+        "code": "200"
+      }
+    }
+  ]
+}
