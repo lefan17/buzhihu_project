@@ -74,6 +74,8 @@
               :headers="{ token: user.token }"
               list-type="picture"
               :on-success="handleCoverSuccess"
+              :on-error="handleUploadError"
+              :before-upload="beforeUpload"
           >
             <el-button type="primary">上传封面</el-button>
           </el-upload>
@@ -330,8 +332,29 @@ export default {
     handleCurrentChange(pageNum) {
       this.load(pageNum)
     },
-    handleCoverSuccess(res){
+    handleCoverSuccess(res, file, fileList) {
+      if (String(res.code) !== '200' || !res.data) {
+        this.$message.error(res.msg || '上传失败')
+        const idx = (fileList || []).indexOf(file)
+        if (idx > -1) fileList.splice(idx, 1)
+        return
+      }
       this.form.cover = res.data
+    },
+    beforeUpload(file) {
+      if (file.size > 20 * 1024 * 1024) {
+        this.$message.error('文件大小不能超过 20MB')
+        return false
+      }
+      const ext = (file.name.split('.').pop() || '').toLowerCase()
+      if (!['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'].includes(ext)) {
+        this.$message.error('仅支持 jpg/jpeg/png/gif/webp/bmp 图片')
+        return false
+      }
+      return true
+    },
+    handleUploadError() {
+      this.$message.error('文件上传失败，请检查网络或文件类型/大小')
     },
   }
 }

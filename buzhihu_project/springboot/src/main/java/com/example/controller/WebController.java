@@ -51,14 +51,21 @@ public class WebController {
 
     private String clientIp(HttpServletRequest request) {
         String remote = request.getRemoteAddr();
-        // F-05：仅当直接远端是显式配置的可信代理时，才按受控策略解析转发头
-        boolean trusted = StrUtil.isNotBlank(trustedProxies)
-                && Arrays.stream(trustedProxies.split(",")).map(String::trim).anyMatch(remote::equals);
-        if (trusted) {
+        // F-05：仅当直接远端是显式配置的可信代理时，才按受控策略解析转发头。
+        // XFF 从右往左解析：跳过可信代理追加的地址，取第一个非可信地址（客户端可控的最左项不被直接采信）。
+        if (isTrustedProxy(remote)) {
             String ip = request.getHeader("X-Forwarded-For");
             if (StrUtil.isNotBlank(ip) && !"unknown".equalsIgnoreCase(ip)) {
-                int idx = ip.indexOf(',');
-                return idx > 0 ? ip.substring(0, idx).trim() : ip.trim();
+                String[] hops = ip.split(",");
+                for (int i = hops.length - 1; i >= 0; i--) {
+                    String hop = hops[i].trim();
+                    if (hop.isEmpty() || "unknown".equalsIgnoreCase(hop)) {
+                        continue;
+                    }
+                    if (!isTrustedProxy(hop)) {
+                        return hop;
+                    }
+                }
             }
             String realIp = request.getHeader("X-Real-IP");
             if (StrUtil.isNotBlank(realIp) && !"unknown".equalsIgnoreCase(realIp)) {
@@ -66,6 +73,11 @@ public class WebController {
             }
         }
         return remote;
+    }
+
+    private boolean isTrustedProxy(String ip) {
+        return ip != null && StrUtil.isNotBlank(trustedProxies)
+                && Arrays.stream(trustedProxies.split(",")).map(String::trim).anyMatch(t -> !t.isEmpty() && t.equals(ip));
     }
 
     /**

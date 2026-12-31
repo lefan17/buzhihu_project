@@ -55,6 +55,10 @@
         <el-form-item label="用户名" prop="username">
           <el-input v-model="form.username" placeholder="用户名"></el-input>
         </el-form-item>
+        <!-- 新增管理员时后端强制要求密码：8-32 位且同时包含字母和数字；编辑模式不显示、也不提交 -->
+        <el-form-item label="密码" prop="password" v-if="!form.id">
+          <el-input v-model="form.password" show-password placeholder="8-32位，需同时包含字母和数字"></el-input>
+        </el-form-item>
         <el-form-item label="姓名" prop="name">
           <el-input v-model="form.name" placeholder="姓名"></el-input>
         </el-form-item>
@@ -71,6 +75,8 @@
               :headers="{ token: user.token }"
               list-type="picture"
               :on-success="handleAvatarSuccess"
+              :on-error="handleUploadError"
+              :before-upload="beforeUpload"
           >
             <el-button type="primary">上传头像</el-button>
           </el-upload>
@@ -105,6 +111,31 @@ export default {
       rules: {
         username: [
           {required: true, message: '请输入账号', trigger: 'blur'},
+        ],
+        password: [
+          {
+            validator: (rule, value, callback) => {
+              // 编辑模式不显示密码字段，也不校验
+              if (this.form.id) {
+                callback()
+                return
+              }
+              if (!value) {
+                callback(new Error('请输入密码'))
+                return
+              }
+              if (value.length < 8 || value.length > 32) {
+                callback(new Error('密码长度须为 8-32 位'))
+                return
+              }
+              if (!/[A-Za-z]/.test(value) || !/\d/.test(value)) {
+                callback(new Error('密码须同时包含字母和数字'))
+                return
+              }
+              callback()
+            },
+            trigger: 'blur'
+          }
         ]
       },
       ids: []
@@ -125,10 +156,15 @@ export default {
     save() {   // 保存按钮触发的逻辑  它会触发新增或者更新
       this.$refs.formRef.validate((valid) => {
         if (valid) {
+          const payload = {...this.form}
+          if (payload.id) {
+            // 编辑模式只提交资料字段，不回传密码
+            delete payload.password
+          }
           this.$request({
             url: this.form.id ? '/admin/update' : '/admin/add',
             method: this.form.id ? 'PUT' : 'POST',
-            data: this.form
+            data: payload
           }).then(res => {
             if (res.code === '200') {  // 表示成功保存
               this.$message.success('保存成功')
@@ -137,6 +173,8 @@ export default {
             } else {
               this.$message.error(res.msg)  // 弹出错误的信息
             }
+          }).catch(() => {
+            // 错误提示已由 request 拦截器统一处理
           })
         }
       })
@@ -185,6 +223,8 @@ export default {
       }).then(res => {
         this.tableData = res.data?.list
         this.total = res.data?.total
+      }).catch(() => {
+        // 错误提示已由 request 拦截器统一处理
       })
     },
     reset() {
@@ -195,8 +235,29 @@ export default {
       this.load(pageNum)
     },
     handleAvatarSuccess(response, file, fileList) {
+      if (String(response.code) !== '200' || !response.data) {
+        this.$message.error(response.msg || '上传失败')
+        const idx = (fileList || []).indexOf(file)
+        if (idx > -1) fileList.splice(idx, 1)
+        return
+      }
       // 把头像属性换成上传的图片的链接
       this.form.avatar = response.data
+    },
+    beforeUpload(file) {
+      if (file.size > 20 * 1024 * 1024) {
+        this.$message.error('文件大小不能超过 20MB')
+        return false
+      }
+      const ext = (file.name.split('.').pop() || '').toLowerCase()
+      if (!['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'].includes(ext)) {
+        this.$message.error('仅支持 jpg/jpeg/png/gif/webp/bmp 图片')
+        return false
+      }
+      return true
+    },
+    handleUploadError() {
+      this.$message.error('文件上传失败，请检查网络或文件类型/大小')
     },
   }
 }

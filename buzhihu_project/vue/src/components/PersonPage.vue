@@ -12,6 +12,8 @@
               :headers="{ token: user.token }"
               :show-file-list="false"
               :on-success="handleAvatarSuccess"
+              :on-error="handleUploadError"
+              :before-upload="beforeUpload"
           >
             <img v-if="user.avatar" :src="user.avatar" class="avatar" />
             <el-icon v-else class="avatar-uploader-icon"><Plus /></el-icon>
@@ -118,8 +120,27 @@ export default {
       })
     },
     handleAvatarSuccess(response, file, fileList) {
+      if (String(response.code) !== '200' || !response.data) {
+        this.$message.error(response.msg || '上传失败')
+        return
+      }
       // 把user的头像属性换成上传的图片的链接
       this.user.avatar = response.data
+    },
+    beforeUpload(file) {
+      if (file.size > 20 * 1024 * 1024) {
+        this.$message.error('文件大小不能超过 20MB')
+        return false
+      }
+      const ext = (file.name.split('.').pop() || '').toLowerCase()
+      if (!['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'].includes(ext)) {
+        this.$message.error('仅支持 jpg/jpeg/png/gif/webp/bmp 图片')
+        return false
+      }
+      return true
+    },
+    handleUploadError() {
+      this.$message.error('文件上传失败，请检查网络或文件类型/大小')
     },
     // 修改密码
     updatePassword() {

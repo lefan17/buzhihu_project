@@ -99,7 +99,8 @@ export default {
       user: JSON.parse(localStorage.getItem('xm-user') || '{}'),
       reportVisible: false,
       reportReason: '',
-      reportDetail: ''
+      reportDetail: '',
+      loadSeq: 0   // 请求序号：路由切换后丢弃旧请求的响应，避免旧活动覆盖新活动
     }
   },
   computed: {
@@ -107,12 +108,37 @@ export default {
       return this.activity.maxCount > 0 && this.activity.signCount >= this.activity.maxCount
     }
   },
+  watch: {
+    // 同一组件内跳转到另一个活动（仅 query 变化）时重新加载
+    '$route.query.activityId'(newId) {
+      if (newId === this.activityId) return
+      this.activityId = newId
+      this.init()
+    },
+    '$route.params.activityId'(newId) {
+      if (!newId || newId === this.activityId) return
+      this.activityId = newId
+      this.init()
+    }
+  },
   created() {
-    this.load()
-
-    this.$request.put('/activity/updateReadCount/' + this.activityId)
+    this.init()
   },
   methods: {
+    init() {
+      // 切换活动时清理旧数据并推进请求序号
+      const seq = ++this.loadSeq
+      this.activity = {}
+      this.signText = '已报名'
+      this.reportVisible = false
+      this.reportReason = ''
+      this.reportDetail = ''
+      if (!this.activityId) return
+      this.load(seq)
+      this.$request.put('/activity/updateReadCount/' + this.activityId).catch(() => {
+        // 阅读数更新失败不影响活动详情展示
+      })
+    },
     openReport() {
       if (!this.user.id) {
         this.$message.warning('请先登录')
@@ -136,7 +162,7 @@ export default {
         } else {
           this.$message.error(res.msg)
         }
-      })
+      }).catch(() => {})
     },
     cancel() {   // 单个删除
       this.$confirm('您确定取消报名吗？', '确认取消', {type: "warning"}).then(response => {
@@ -159,7 +185,7 @@ export default {
         } else {
           this.$message.error(res.msg)
         }
-      })
+      }).catch(() => {})
     },
     like() {
       this.$request.post('/likes/set', {fid: this.activityId, module: '活动'}).then(res => {
@@ -169,7 +195,7 @@ export default {
         } else {
           this.$message.error(res.msg)
         }
-      })
+      }).catch(() => {})
     },
     sign() {
       this.$request.post('/activitySign/add', {activityId: this.activityId}).then(res => {
@@ -179,11 +205,18 @@ export default {
         } else {
           this.$message.error(res.msg)
         }
-      })
+      }).catch(() => {})
     },
-    load() {
+    load(seq) {
+      if (seq === undefined) seq = this.loadSeq
+      if (!this.activityId) return
       this.$request.get('/activity/selectById/' + this.activityId).then(res => {
+        if (seq !== this.loadSeq) return
+        if (!res || String(res.code) !== '200') return
         this.activity = res.data || {}
+        this.signText = '已报名'
+      }).catch(() => {
+        // 错误提示已由 request 拦截器统一处理
       })
     }
   }

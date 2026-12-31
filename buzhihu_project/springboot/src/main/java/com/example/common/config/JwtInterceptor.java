@@ -21,6 +21,10 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.util.UriUtils;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 
 /**
  * jwt拦截器
@@ -86,11 +90,51 @@ public class JwtInterceptor implements HandlerInterceptor {
         if (claimVersion == null || claimVersion != currentVersion) {
             throw new CustomException(ResultCodeEnum.TOKEN_CHECK_ERROR);
         }
-        // 6. 后台管理接口仅允许管理员访问
-        if (requireAdmin(request.getRequestURI()) && !RoleEnum.ADMIN.name().equals(role)) {
+        // 6. 后台管理接口仅允许管理员访问。
+        // 安全：权限判断必须使用“去掉路径参数（;...）、解码后的规范化路径”。
+        // 原始 requestURI 可能带 ;x 矩阵参数，而 Spring 路由匹配前会剥离它，
+        // 若直接用原始 URI 做前缀判断，/admin;x/selectPage 将绕过管理员校验（P0-1）。
+        String path = normalizedPath(request);
+        if (path == null) {
+            throw new CustomException(ResultCodeEnum.NO_AUTH);
+        }
+        if (requireAdmin(path) && !RoleEnum.ADMIN.name().equals(role)) {
             throw new CustomException(ResultCodeEnum.NO_AUTH);
         }
         return true;
+    }
+
+    /**
+     * 规范化请求路径：去掉 contextPath 并做一次 URL 解码。
+     * 含分号矩阵参数/反斜杠/编码后的分号或反斜杠一律视为可疑请求（返回 null，由调用方拒绝）。
+     * 注意：这是路由鉴权的第一道防线；另有 SuspiciousPathFilter 在进入 Spring MVC 前兜底拒绝。
+     */
+    static String normalizedPath(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        if (uri == null) {
+            return null;
+        }
+        String ctx = request.getContextPath();
+        if (!ObjectUtil.isEmpty(ctx) && uri.startsWith(ctx)) {
+            uri = uri.substring(ctx.length());
+        }
+        if (uri.isEmpty()) {
+            uri = "/";
+        }
+        String decoded;
+        try {
+            decoded = UriUtils.decode(uri, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        String rawLower = uri.toLowerCase(Locale.ROOT);
+        String decLower = decoded.toLowerCase(Locale.ROOT);
+        if (decoded.indexOf(';') >= 0 || rawLower.contains("%3b") || decLower.contains("%3b")
+                || decoded.indexOf('\\') >= 0 || rawLower.contains("%5c") || decLower.contains("%5c")) {
+            return null;
+        }
+        // 合并重复斜杠，防止 //admin/... 之类与路由归一化不一致
+        return decoded.replaceAll("/{2,}", "/");
     }
 
     /**

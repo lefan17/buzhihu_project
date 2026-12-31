@@ -38,9 +38,9 @@
 - 写操作归属校验（普通用户只能改自己的内容），管理接口严格鉴权；前台只读接口公开放行
 - DTO 表单校验（`jakarta.validation`：注册用户名/密码规则、博客标题/内容、活动日期/名额、评论内容等），统一异常返回
 - 富文本入库前 **jsoup 消毒**，评论内容清洗并限长，防存储型 XSS
-- 图片上传：**扩展名白名单**（jpg / jpeg / png / gif / webp / bmp / ico）+ 单文件 **20MB** 上限
+- 图片上传：**扩展名白名单**（jpg / jpeg / png / gif / webp / bmp；并校验文件头魔数）+ 单文件 **20MB** 上限
 - 分页上限 **50**（防止超大 pageSize 拖垮数据库）；登录失败限流（进程内计数）
-- CORS 白名单（`app.cors.allowed-origins`）；`prod` profile 关闭 SQL 打印、不提供默认密码与 JWT 密钥
+- CORS 白名单（`app.cors.allowed-origins`）：dev（`application.yml`）默认 `*`，prod（`application-prod.yml`）默认空并由 `CORS_ALLOWED_ORIGINS` 注入；`prod` profile 关闭 SQL 打印、不提供默认数据库密码与 JWT 密钥
 
 ## 🧱 技术栈
 
@@ -67,9 +67,9 @@ buzhihu_project/                # 仓库根（Git 根）
 │   │       │   └── common/     # JWT 拦截器、CORS、统一返回、异常处理
 │   │       └── resources/
 │   │           ├── application.yml       # 公共配置（dev 本地默认值）
-│   │           ├── application-prod.yml  # 生产 profile（无默认密码/密钥，关闭 SQL 打印）
+│   │           ├── application-prod.yml  # 生产 profile（无默认数据库账号口令/密钥，关闭 SQL 打印；未覆盖 DB_URL）
 │   │           ├── mapper/               # MyBatis XML
-│   │           └── db/migration/         # Flyway 迁移脚本（V1 基线建表 / V2 安全升级）
+│   │           └── db/migration/         # Flyway 迁移脚本（V1 基线建表 / V2 安全升级 / V3 审计加固索引）
 │   └── vue/                    # 前端（Vue 3 + Vite，端口 8080）
 │       ├── vite.config.js      # 开发代理（/login、/register、API 前缀 → localhost:9091）
 │       └── src/
@@ -82,11 +82,12 @@ buzhihu_project/                # 仓库根（Git 根）
 │   ├── backend.Dockerfile      # 后端多阶段镜像（maven:3.9-eclipse-temurin-17 → eclipse-temurin:17-jre）
 │   ├── frontend.Dockerfile     # 前端多阶段镜像（node:20-alpine 构建 → nginx:1.27-alpine）
 │   ├── nginx.conf              # SPA history 路由 + 后端 API 分流反代
-│   ├── docker-compose.yml      # mysql + backend + frontend 一键部署
+│   ├── docker-compose.yml      # mysql + backend + frontend 一键部署（生产不导入种子数据）
+│   ├── docker-compose.dev.yml  # 本地演示覆盖文件：挂回 manager.sql 种子脚本（禁止用于生产）
 │   └── .env.example            # 部署环境变量模板（复制为 deploy/.env 后修改）
 ├── docs/
 │   └── DEPLOY.md               # 部署与运维详版手册（HTTPS / 备份 / 升级 / 排障）
-├── .github/workflows/ci.yml    # GitHub Actions CI（后端打包 + 前端构建）
+├── .github/workflows/ci.yml    # GitHub Actions CI（后端测试+打包 + 前端构建）
 ├── .dockerignore               # Docker 构建上下文忽略清单（仓库根）
 ├── manager.sql                 # 数据库脚本（13 张表 + 种子数据，不含 CREATE DATABASE）
 └── 项目体检报告.md              # 架构体检与修复记录
@@ -111,8 +112,9 @@ mysql -uroot -p xm-blog < manager.sql
 ```
 
 > - 后端默认连接 `localhost:3306/xm-blog`，账号 `root/123456`（`application.yml` 的 dev 默认值），可用环境变量 `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` 覆盖。
-> - **表结构升级由 Flyway 在后端启动时自动完成**：库中已有旧表（如已导入 `manager.sql`）时，`baseline-on-migrate` 把 V1 基线记为已应用并继续执行后续版本（如 V2 安全升级）；空库则由 V1 自动建表。**无需手工加列/加索引**，也不要用「整体重导 `manager.sql`」当升级手段。
-> - `manager.sql` 里的种子数据（`admin`、`zhangsan`、`lisi` 等）仅用于本地演示/课设，**生产必须改密**（见下文「种子账号」）。
+> - **表结构升级由 Flyway 在后端启动时自动完成**：空库按 `V1 → V2 → V3` 依次建表与升级；已有旧库（旧版 `manager.sql` 导入、结构停在 V1）由 `baseline-on-migrate` 把 V1 记为基线，再执行 V2 安全升级与 V3 审计加固索引。**不要重导旧脚本，也不要用重导 `manager.sql` 当升级手段**（会 DROP 表丢数据，且与 `flyway_schema_history` 不一致）。
+> - **更新后的 `manager.sql` 是 V1+V2+V3 的全量快照**（13 张表 + 当前全部索引 + 种子数据），仅用于新建本地库：手工导入后首次启动后端需设 `SPRING_FLYWAY_BASELINE_VERSION=3`（让 Flyway 把已导入的结构记为 V3 基线，避免重放 V2 报 `Duplicate column name 'token_version'`）；之后正常启动即可。空库直接交给 Flyway 建表则不需要该变量（但 V1 不含种子数据）。
+> - `manager.sql` 里的种子数据（`admin`、`zhangsan`、`lisi` 等）仅用于本地演示/课设，**生产必须改密**（见下文「种子账号」）；生产 Compose 不挂载 `manager.sql`，不会自动导入种子数据（见「部署」）。
 
 **2. 启动后端**（端口 9091）
 
@@ -121,7 +123,7 @@ cd buzhihu_project/springboot
 mvn spring-boot:run
 ```
 
-> - 需要 JDK 17（`java -version`、`JAVA_HOME` 指向 17）与 Maven 3.9+。也可以先 `mvn -B -DskipTests package`，再从工程根（`buzhihu_project/`，含 `files/` 的那层）启动：`java -jar springboot/target/*.jar`（最终 jar 名以 `pom.xml` 的 `finalName` 为准，故用通配）。
+> - 需要 JDK 17（`java -version`、`JAVA_HOME` 指向 17）与 Maven 3.9+。也可以先 `mvn -B verify`（运行 27 个测试类 / 300 项测试并打包；仅打包可加 `-DskipTests`），再从工程根（`buzhihu_project/`，含 `files/` 的那层）启动：`java -jar springboot/target/*.jar`（最终 jar 名以 `pom.xml` 的 `finalName` 为准，故用通配）。
 > - **上传/读取目录**：默认是「后端工作目录/files」，可用 `UPLOAD_DIR`（对应 `app.upload-dir`）覆盖。`mvn spring-boot:run` 已由 `pom.xml` 的 `spring-boot-maven-plugin` 固定以工程根为工作目录，因此 `manager.sql` 种子引用的 `/files/1697438073596-avatar.png`、`/files/1744708788527-bingyin.jpg`（在 `buzhihu_project/files/`）可直接访问，新上传的图片也落在该目录；若从其它目录直接 `java -jar` 启动，请把 `UPLOAD_DIR` 指向 `buzhihu_project/files` 或先切到工程根。
 
 **3. 启动前端**（端口 8080，浏览器访问 <http://localhost:8080>）
@@ -145,26 +147,28 @@ npm run dev
 | 管理员 | `admin` | `admin` |
 | 普通用户 | `zhangsan` / `lisi` | `123456` |
 
-> ⚠️ 以上为 `manager.sql` 内置的演示账号（MD5 密文，首次登录成功后自动升级为 BCrypt）。**生产环境上线前必须修改密码**，或不要导入种子数据、直接新建管理员；`admin/admin` 不可对外暴露。
+> ⚠️ 以上为 `manager.sql` 内置的演示账号（MD5 密文，首次登录成功后自动升级为 BCrypt）。**生产环境上线前必须修改密码**，或不要导入种子数据、直接新建管理员；`admin/admin` 不可对外暴露。生产 Compose 不挂载 `manager.sql`、不会自动导入这些账号；只有本地演示叠加 `docker-compose.dev.yml` 时才会导入。
 
 ## 🔧 环境变量
 
-后端配置支持环境变量注入（`application.yml` 的 dev 默认值仅用于本地；`application-prod.yml` 无默认密码/密钥，`SPRING_PROFILES_ACTIVE=prod` 时必填项缺失会**拒绝启动**）。
+后端配置支持环境变量注入（`application.yml` 的 dev 默认值仅用于本地；`application-prod.yml` 无默认数据库账号口令与 JWT 密钥，缺失或 JWT 密钥不合规会**拒绝启动**。注意 `DB_URL` 不在 `application-prod.yml` 覆盖范围内，必须显式配置，否则会回退本地默认地址）。
 
 | 变量 | 说明 | dev 默认值 | prod 要求 |
 |---|---|---|---|
 | `SPRING_PROFILES_ACTIVE` | 激活的 profile（`dev` / `prod`） | `dev` | `prod` |
-| `DB_URL` | JDBC 连接串 | `jdbc:mysql://localhost:3306/xm-blog?useUnicode=true&characterEncoding=utf-8&allowMultiQueries=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai` | **必填**（无默认值） |
-| `DB_USERNAME` | 数据库账号 | `root` | **必填** |
-| `DB_PASSWORD` | 数据库密码 | `123456` | **必填** |
-| `JWT_SECRET` | JWT 签名密钥 | dev 内置开发用默认串 | **必填**，≥ 32 字节随机串（`openssl rand -base64 48`），过短拒绝启动 |
-| `CORS_ALLOWED_ORIGINS` | 允许跨域的前端来源（逗号分隔） | `*` | 填写实际对外地址（如 `https://your-domain.example`） |
+| `DB_URL` | JDBC 连接串 | `jdbc:mysql://localhost:3306/xm-blog?useUnicode=true&characterEncoding=utf-8&allowMultiQueries=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai` | **必须显式配置**：`application-prod.yml` 未覆盖 `spring.datasource.url`，不设置会回退 `application.yml` 的 `localhost:3306` 本地默认（容器/生产连不上） |
+| `DB_USERNAME` | 数据库账号 | `root` | **必填**（无默认值，缺失拒绝启动） |
+| `DB_PASSWORD` | 数据库密码 | `123456` | **必填**（无默认值，缺失拒绝启动）；Docker Compose 下由必填的 `MYSQL_ROOT_PASSWORD` 注入 |
+| `JWT_SECRET` | JWT 签名密钥 | dev 内置开发用默认串 | **必填**，≥ 32 字节随机串（`openssl rand -base64 48`），缺失、过短或命中弱口令/历史默认特征拒绝启动 |
+| `CORS_ALLOWED_ORIGINS` | 允许跨域的前端来源（逗号分隔） | `*` | 默认空（`application-prod.yml` 为 `${CORS_ALLOWED_ORIGINS:}`），必须显式填写实际对外地址（如 `https://your-domain.example`）；为空时不放行任何跨域来源（同域反代部署可不跨域） |
+| `TRUSTED_PROXIES` | 可信代理 IP 列表（逗号分隔，对应 `trusted-proxies`） | 空（不信任任何转发头） | 部署在 nginx 等反向代理之后时必须设为代理的出口 IP，否则后端看到的 `remoteAddr` 都是代理地址，所有请求共享同一个登录限流键；当前实现为精确 IP 匹配（不支持 CIDR） |
 | `PUBLIC_BASE_URL` | 文件/资源对外访问基址（可选） | 空 | 留空返回相对路径 `/files/xxx`（同域反代部署推荐留空）；独立域名/对象存储时填写 |
 | `UPLOAD_DIR` | 后端上传/读取目录（`app.upload-dir`） | 工作目录下的 `files/` | 镜像内固定 `/app/files`（compose 挂命名卷 `buzhihu_uploads`，空卷首次创建会复制镜像里预置的种子演示图） |
 | `PUBLIC_PORT` | 仅 Docker Compose：前端宿主机端口 → 容器 80 | — | 默认 `8080` |
 | `JAVA_OPTS` | 仅 Docker Compose：后端 JVM 参数 | — | 默认 `-Xms256m -Xmx512m` |
 
 > Docker Compose 部署时，上述变量写入 `deploy/.env`（由 `deploy/.env.example` 复制而来），Compose 通过 `--env-file deploy/.env` 读取。
+> Compose 中 backend 的 `DB_PASSWORD` 直接取必填的 `MYSQL_ROOT_PASSWORD`（`DB_USERNAME` 默认 `root`），因此不再单独要求 `DB_PASSWORD`；`MYSQL_ROOT_PASSWORD`、`JWT_SECRET` 未设置时 compose 直接报错退出。
 
 ## 🐳 部署（Docker Compose 一键）
 
@@ -174,10 +178,10 @@ npm run dev
 # 1. 准备环境变量（在仓库根执行）
 cp deploy/.env.example deploy/.env
 
-# 2. 编辑 deploy/.env：至少修改 MYSQL_ROOT_PASSWORD、JWT_SECRET、CORS_ALLOWED_ORIGINS
-#    （生产把 CORS_ALLOWED_ORIGINS 改成前端对外地址，如 https://your-domain.example）
+# 2. 编辑 deploy/.env：必须设置 MYSQL_ROOT_PASSWORD、JWT_SECRET（≥32 字节随机串），并设置 CORS_ALLOWED_ORIGINS
+#    （生产把 CORS_ALLOWED_ORIGINS 改成前端对外地址，如 https://your-domain.example；必填项未设置时 compose 直接报错）
 
-# 3. 构建并后台启动（首次会构建前后端镜像、初始化 MySQL 并导入 manager.sql）
+# 3. 构建并后台启动（首次构建镜像；MySQL 初始化空库，表结构由后端 Flyway V1→V3 创建，不导入种子数据）
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 
 # 4. 查看状态 / 日志
@@ -185,18 +189,24 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env logs -f backend
 
 # 5. 访问 http://<宿主机IP>:<PUBLIC_PORT>（默认 8080）
+
+# 本地演示（仅限本地：叠加 dev 覆盖文件，MySQL 空卷首次初始化时导入 manager.sql 种子数据）
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml --env-file deploy/.env up -d --build
 ```
 
 **服务说明**
 
 | 服务 | 镜像 / 构建 | 容器端口 | 说明 |
 |---|---|---|---|
-| `mysql` | `mysql:8.4` | 3306（不发布到宿主机） | 首次初始化时由 `MYSQL_DATABASE=xm-blog` 建库，并执行挂载的 `manager.sql`（13 表 + 种子数据）；数据卷 `buzhihu_mysql_data` |
-| `backend` | `deploy/backend.Dockerfile` | 9091（不发布到宿主机） | `SPRING_PROFILES_ACTIVE=prod`，等待 MySQL 健康后启动；Flyway 自动迁移；上传目录卷 `buzhihu_uploads` → `/app/files`；健康检查 `GET /actuator/health` |
+| `mysql` | `mysql:8.4` | 3306（不发布到宿主机） | 首次初始化时由 `MYSQL_DATABASE=xm-blog` 建空库；生产 compose 不挂载 `manager.sql`，表结构由后端 Flyway V1→V3 创建/升级，不导入种子数据；仅叠加 `docker-compose.dev.yml` 时才会在空卷首次初始化导入 `manager.sql`（13 表 + 种子数据）；数据卷 `buzhihu_mysql_data` |
+| `backend` | `deploy/backend.Dockerfile` | 9091（不发布到宿主机） | `SPRING_PROFILES_ACTIVE=prod`，等待 MySQL 健康后启动；Flyway 自动迁移（V1→V3）；compose 透传 `TRUSTED_PROXIES`（默认空，位于 Nginx 后需按下方说明配置）；上传目录卷 `buzhihu_uploads` → `/app/files`；健康检查 `GET /actuator/health` |
 | `frontend` | `deploy/frontend.Dockerfile` | 80 → 宿主机 `${PUBLIC_PORT}` | Nginx 托管 `vue/dist`（history 路由），并把后端 API 前缀反代到 `backend:9091`；等待 backend 健康后启动 |
 
 > - **只做配置校验（无需启动 Docker 守护进程）**：`docker compose -f deploy/docker-compose.yml --env-file deploy/.env.example config`
-> - **数据卷说明**：`mysql_data` 为空时才会执行 `manager.sql`；已有数据卷重跑 `up` 不会重复导入。想重新初始化可 `docker compose ... down -v`（会删除数据库与上传文件，慎用）。
+> - **必填校验**：未设置 `MYSQL_ROOT_PASSWORD` 或 `JWT_SECRET` 时，compose 直接报错（`MYSQL_ROOT_PASSWORD is required` / `JWT_SECRET is required (>=32 bytes)`）。
+> - **生产不自动导入种子数据**：`docker-compose.yml` 不再挂载 `manager.sql`，空库只由 Flyway 执行 V1→V3，因此没有 `admin/admin`、`zhangsan/123456` 等演示账号；首次部署需自行初始化管理员账号。**本地演示**用 `-f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml up -d --build` 挂回种子脚本（dev 覆盖文件同时设置 `SPRING_FLYWAY_BASELINE_VERSION=3`，因为更新后的 `manager.sql` 已是 V3 全量快照）。
+> - **数据卷说明**：`docker-compose.dev.yml` 的 `manager.sql` 初始化只在 `mysql_data` 为空时执行；已有数据卷重跑 `up` 不会重复导入。想重新初始化可 `docker compose ... down -v`（会删除数据库与上传文件，慎用）。
+> - **可信代理（`TRUSTED_PROXIES`）**：Compose 中 backend 位于 frontend Nginx 之后。默认 `TRUSTED_PROXIES` 为空 = 不信任 `X-Forwarded-For`/`X-Real-IP`，后端只能看到 Nginx 容器地址，所有请求共享同一登录限流键；需按真实客户端 IP 限流时，将 `TRUSTED_PROXIES` 设为 Nginx 的 IP（逗号分隔；当前实现为精确匹配，不支持 CIDR）。`nginx.conf` 已透传 `X-Real-IP` 与 `X-Forwarded-For`。
 > - **单镜像构建**（可选，在仓库根执行）：
 >   `docker build -f deploy/backend.Dockerfile -t buzhihu-backend:latest .`
 >   `docker build -f deploy/frontend.Dockerfile -t buzhihu-frontend:latest .`
@@ -230,13 +240,15 @@ docker run --rm -v buzhihu_uploads:/data -v "$PWD/backup":/backup alpine tar xzf
 
 **升级与迁移**
 
-- **表结构升级**：由 Flyway 在后端启动时自动执行 `buzhihu_project/springboot/src/main/resources/db/migration/` 下尚未应用的脚本（`V1` 基线建表、`V2` 安全升级）。升级前先做数据库备份；不要手工改表后指望 Flyway 自动对齐。
-- **从旧库迁移到新版本**：V2 安全升级脚本（`V2__security_upgrade.sql`）会给 `user.username`、`category.name` 增加唯一索引并新增若干普通索引——**若旧库存在重复用户名或重复分类名，需先清理重复再启动升级**，否则迁移会失败并中止启动。先备份，再排查：
+- **表结构升级**：由 Flyway 在后端启动时自动执行 `buzhihu_project/springboot/src/main/resources/db/migration/` 下尚未应用的脚本（`V1` 基线建表、`V2` 安全升级、`V3` 审计加固索引）。升级前先做数据库备份；不要手工改表后指望 Flyway 自动对齐。
+- **`manager.sql` 与 Flyway 的关系**：Flyway 是唯一的结构升级通道；更新后的 `manager.sql` 只是新建本地库/演示用的 V1+V2+V3 全量快照。**已有库升级不要重导 `manager.sql`（包括旧脚本）**——它会 DROP 并重建 13 张业务表，既丢数据又与 `flyway_schema_history` 不一致；旧库直接启动新版本，由 Flyway 执行 V2→V3。新库二选一：① 空库直接启动，让 Flyway 跑 V1→V3（无种子数据）；② 手工导入更新后的 `manager.sql`，首次启动设 `SPRING_FLYWAY_BASELINE_VERSION=3`（或使用 `docker-compose.dev.yml`）。
+- **从旧库迁移到新版本**：V2 安全升级脚本（`V2__security_upgrade.sql`）会给 `user.username`、`category.name` 增加唯一索引并新增若干普通索引，V3 审计加固脚本（`V3__audit_hardening.sql`）会给 `admin.username` 增加唯一索引并补 5 个普通索引——**若旧库存在重复用户名（user / admin）或重复分类名，需先清理重复再启动升级**，否则迁移会失败并中止启动。先备份，再排查：
   ```sql
   SELECT username, COUNT(*) c FROM `user` GROUP BY username HAVING c > 1;
+  SELECT username, COUNT(*) c FROM `admin` GROUP BY username HAVING c > 1;
   SELECT name, COUNT(*) c FROM `category` GROUP BY name HAVING c > 1;
   ```
-- **种子数据**：生产环境建议不导入 `manager.sql` 的演示数据（或导入后立即修改 `admin`/`zhangsan`/`lisi` 密码、删除测试账号）。
+- **种子数据**：生产环境不导入 `manager.sql` 的演示数据——`docker-compose.yml` 已不再挂载它，生产空库不会生成 `admin/admin`、`zhangsan/123456`、`lisi/123456`；仅本地演示叠加 `docker-compose.dev.yml` 时会导入，且上线前必须改密/删除。
 - **代码升级**：`git pull` 后重新 `docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build`；运行数据在命名卷中，重建容器不丢数据。
 
 ## 🛡️ 安全说明
@@ -244,10 +256,10 @@ docker run --rm -v buzhihu_uploads:/data -v "$PWD/backup":/backup alpine tar xzf
 - **鉴权**：JWT 仅从请求 Header（`token`）读取，查询串里的 token 一律忽略；改密后旧 token 立即失效；管理接口需 `ADMIN` 角色，写操作做归属校验。
 - **密码**：新密码 BCrypt 加盐存储；历史 MD5 密文在登录成功后自动升级为 BCrypt；注册要求用户名 3–20 位字母/数字/下划线，密码 8–32 位且同时含字母和数字。
 - **输入校验与 XSS**：注册/博客/评论/活动等使用 DTO 校验；博客正文与评论入库前经 jsoup 白名单消毒（评论限长 1000 字符）。
-- **上传**：仅允许图片扩展名 `jpg/jpeg/png/gif/webp/bmp/ico`，单文件 ≤ 20MB；Nginx `client_max_body_size 21m` 与后端 20MB 对齐；上传目录挂持久卷，生产建议再加对象存储/内容安全。
+- **上传**：仅允许图片扩展名 `jpg/jpeg/png/gif/webp/bmp`，并校验文件头魔数；单文件 ≤ 20MB；Nginx `client_max_body_size 21m` 与后端 20MB 对齐；上传目录挂持久卷，生产建议再加对象存储/内容安全。
 - **分页与限流**：分页 `pageSize` 上限 50；登录失败限流（进程内内存计数，重启清零、多实例不共享）。
-- **跨域**：CORS 白名单（`CORS_ALLOWED_ORIGINS`，逗号分隔），不再默认 `*`；同域反代部署下浏览器请求同源，不触发跨域校验。
-- **生产配置**：`prod` profile 无默认数据库密码与 JWT 密钥（缺失/过短拒绝启动），关闭 MyBatis SQL stdout 打印，仅暴露 Actuator `health`（且 Nginx 默认不对外暴露 `/actuator`）。
+- **跨域**：`app.cors.allowed-origins`（环境变量 `CORS_ALLOWED_ORIGINS`，逗号分隔）——dev 的 `application.yml` 默认 `*`；prod 的 `application-prod.yml` 默认空，必须由 `CORS_ALLOWED_ORIGINS` 注入实际前端来源；为空时不放行任何跨域请求。同域反代部署下浏览器请求同源，不触发跨域校验。
+- **生产配置**：`prod` profile 不提供默认数据库账号/口令与 JWT 密钥（`DB_USERNAME`/`DB_PASSWORD`/`JWT_SECRET` 缺失或 JWT 不合规拒绝启动），关闭 MyBatis SQL stdout 打印，仅暴露 Actuator `health`（且 Nginx 默认不对外暴露 `/actuator`）；`DB_URL` 未被 `application-prod.yml` 覆盖，必须显式配置（否则回退 `application.yml` 的本地 `localhost:3306` 默认）。
 - **Nginx**：`X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`、`Referrer-Policy: no-referrer` 默认开启；CSP 以注释形式给出（wangEditor/Element Plus 需内联样式，确认无违规后再启用）；`server_tokens off`。
 - **密钥管理**：`deploy/.env` 属敏感文件，不要提交到 git、不要外发；本模板只放占位值。
 
@@ -256,20 +268,22 @@ docker run --rm -v buzhihu_uploads:/data -v "$PWD/backup":/backup alpine tar xzf
 - **搜索仍是 LIKE**：博客搜索为 MySQL `LIKE '%关键词%'` 模糊匹配（标题/正文及部分名称字段），未接入全文索引/ES；数据量大时性能有限，且不支持中文分词与相关性排序。
 - **@ 通知未实现**：通知类型为评论/回复/点赞/收藏/报名/系统等，**没有 @ 提及提醒**（旧文档中的「@ 通知」表述已修正）。
 - 无自助找回密码（仅登录后修改密码或管理员处理）；登录限流为进程内内存实现（重启清零、多实例不共享），上多实例前需迁 Redis。
+- 登录**不设图形验证码**：前端不再做本地假校验，仅依赖服务端账号+IP 失败限流（15 分钟内失败 5 次锁定 15 分钟）；如需验证码须由后端生成并校验（见检测报告 P1-9）。
 - 上传文件存本地磁盘卷（`buzhihu_uploads`），未接对象存储；前端文件历史路径 `/files/**` 由后端直出。
 - 前端 CSP 默认未启用；HTTPS 需自行在前置 SLB 或宿主 Nginx 终止 TLS。
-- 后端暂无单元测试（`src/test` 尚未建立），当前回归以接口冒烟测试为主。
+- 后端已有自动化测试：`src/test` 下 27 个测试类、300 项测试（JUnit 5 + Mockito），`mvn test` 可跑，CI 运行 `mvn -B verify`；前端暂无自动化测试脚本，以 `npm run build` 与接口冒烟回归为主。
 
 ## ✅ 测试与 CI
 
 - **CI**：[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)，在 push 到 `main` / `upgrade/prod-hardening` 及 `pull_request` 到 `main` 时触发：
-  - `backend`：JDK 17（temurin）+ Maven 缓存，在 `buzhihu_project/springboot` 下执行 `mvn -B -DskipTests package`，并上传 `target/*.jar` 产物；
+  - `backend`：JDK 17（temurin）+ Maven 缓存，在 `buzhihu_project/springboot` 下执行 `mvn -B verify`（先运行 27 个测试类 / 300 项测试，再打包可执行 jar），并上传 `target/*.jar` 产物；
   - `frontend`：Node 20 + npm 缓存，在 `buzhihu_project/vue` 下执行 `npm ci --no-audit --no-fund`、`npm run build`（Vite → `dist/`），并上传 `dist` 产物。
 - 徽章见页面顶部（`main` 分支 CI 状态）。
+- 后端测试现状：27 个测试类、300 项测试（JUnit 5 + Mockito；`src/test`），最近一次本地结果为 `Tests run: 300, Failures: 0, Errors: 0, Skipped: 0`。
 - **本地验证命令**：
   ```bash
-  # 后端
-  cd buzhihu_project/springboot && mvn -B -DskipTests package
+  # 后端（运行全部测试并打包；只跑测试可用 mvn -B test）
+  cd buzhihu_project/springboot && mvn -B verify
   # 前端
   cd buzhihu_project/vue && npm ci --no-audit --no-fund && npm run build
   # 部署配置静态校验
@@ -281,10 +295,10 @@ docker run --rm -v buzhihu_uploads:/data -v "$PWD/backup":/backup alpine tar xzf
 - [x] 后端升级 Spring Boot 3.5.16 + Java 17（MyBatis 3 / PageHelper 2 / Flyway / Validation / Actuator）
 - [x] 前端升级 Vue 3 + Vue Router 4 + Element Plus + Vite（Node 20+）
 - [x] 安全加固：JWT 仅 Header、改密失效旧 token、BCrypt、DTO 校验、上传白名单与 20MB 上限、分页上限、CORS 白名单、prod 关闭 SQL 打印
-- [x] 数据库迁移 Flyway 化（V1 基线 / V2 安全升级）
+- [x] 数据库迁移 Flyway 化（V1 基线 / V2 安全升级 / V3 审计加固索引）
 - [x] Docker 化部署（`deploy/` 多阶段 Dockerfile、Nginx 分流、Compose 一键启动）
-- [x] GitHub Actions CI（后端打包 + 前端构建）
-- [ ] 单元测试（`src/test` 尚未覆盖）
+- [x] GitHub Actions CI（后端测试+打包 + 前端构建）
+- [x] 后端单元/切片测试（27 个测试类 / 300 项；`mvn test` 可跑，CI 执行 `mvn -B verify`）
 - [ ] 全文搜索（目前为 LIKE 模糊匹配）、@ 提及通知、找回密码、对象存储等（见「规划方向」）
 
 详细的问题排查与架构决策过程见 [`项目体检报告.md`](./项目体检报告.md)，部署运维细节见 [`docs/DEPLOY.md`](./docs/DEPLOY.md)。

@@ -93,7 +93,21 @@ export default {
       fromVisible: false,
       form: {},
       user: JSON.parse(localStorage.getItem('xm-user') || '{}'),
-      rules: {},
+      rules: {
+        content: [
+          { required: true, message: '请输入内容', trigger: 'blur' },
+          {
+            validator: (rule, value, callback) => {
+              if (!value || !String(value).trim()) {
+                callback(new Error('请输入内容'))
+              } else {
+                callback()
+              }
+            },
+            trigger: 'blur'
+          }
+        ]
+      },
       ids: []
     }
   },
@@ -124,6 +138,8 @@ export default {
             } else {
               this.$message.error(res.msg)  // 弹出错误的信息
             }
+          }).catch(() => {
+            // 错误提示已由 request 拦截器统一处理
           })
         }
       })
@@ -170,8 +186,11 @@ export default {
           userName: this.userName,
         }
       }).then(res => {
+        if (!res || String(res.code) !== '200') return
         this.tableData = res.data?.list
         this.total = res.data?.total
+      }).catch(() => {
+        // 错误提示已由 request 拦截器统一处理
       })
     },
     reset() {

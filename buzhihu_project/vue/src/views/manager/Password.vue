@@ -55,7 +55,13 @@ export default {
     update() {
       this.$refs.formRef.validate((valid) => {
         if (valid) {
-          this.$request.put('/updatePassword', this.user).then(res => {
+          // 只提交改密所需字段，避免把 token/role 等无关字段回传
+          const payload = {
+            id: this.user.id,
+            password: this.user.password,
+            newPassword: this.user.newPassword
+          }
+          this.$request.put('/updatePassword', payload).then(res => {
             if (res.code === '200') {
               // 成功更新
               localStorage.removeItem('xm-user')   // 清除缓存的用户信息
@@ -64,6 +70,8 @@ export default {
             } else {
               this.$message.error(res.msg)
             }
+          }).catch(() => {
+            // 错误提示已由 request 拦截器统一处理
           })
         }
       })

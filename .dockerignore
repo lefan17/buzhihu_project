@@ -5,8 +5,8 @@
 #   1) 让 COPY buzhihu_project/vue/ ./ 不会把宿主机的 node_modules / dist 带进镜像；
 #   2) 让后端镜像不携带 target / 上传文件 / 本地缓存；
 #   3) 不把 .git、审计产物、工具目录、真实密钥文件送进构建上下文。
-# 注意：.dockerignore 只影响 docker build 的构建上下文，不影响 compose 的
-#       ../manager.sql 只读挂载（manager.sql 必须保持可读，不要在此排除）。
+# 注意：.dockerignore 只影响 docker build 的构建上下文；manager.sql 不在排除清单中，
+#       以便本地演示覆盖文件（docker-compose.dev.yml）以只读方式挂载种子脚本。
 # ============================================================
 
 # ---------- 版本库与编辑器 ----------
@@ -46,6 +46,9 @@ buzhihu_project/files/*
 deploy/.env
 **/.env.local
 **/.env.*.local
+# 前端构建期环境变量文件（真实环境相关配置不进构建上下文）
+**/vue/.env.production
+**/vue/.env.development
 
 # ---------- 文档 / 报告（不进镜像，减小上下文） ----------
 docs

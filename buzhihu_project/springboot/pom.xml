@@ -88,6 +88,13 @@
             <artifactId>flyway-mysql</artifactId>
         </dependency>
 
+        <!-- 单元测试 / 切片测试：JUnit 5 + Mockito + AssertJ + spring-test（test 作用域，不进入产物） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
     </dependencies>
 
     <build>

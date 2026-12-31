@@ -72,6 +72,8 @@
               :headers="{ token: user.token }"
               list-type="picture"
               :on-success="handleCoverSuccess"
+              :on-error="handleUploadError"
+              :before-upload="beforeUpload"
           >
             <el-button type="primary">上传封面</el-button>
           </el-upload>
@@ -156,7 +158,26 @@ export default {
       fromVisible: false,
       form: {},
       user: JSON.parse(localStorage.getItem('xm-user') || '{}'),
-      rules: {},
+      rules: {
+        title: [
+          { required: true, message: '请输入标题', trigger: 'blur' },
+        ],
+        categoryId: [
+          { required: true, message: '请选择分类', trigger: 'change' },
+        ],
+        content: [
+          {
+            validator: (rule, value, callback) => {
+              if (this.hasContent(this.valueHtml)) {
+                callback()
+              } else {
+                callback(new Error('请输入内容'))
+              }
+            },
+            trigger: 'change',
+          },
+        ],
+      },
       ids: [],
       categoryList: [],
       tagsArr: [],
@@ -199,6 +220,12 @@ export default {
   },
   methods: {
     parseTags,
+    hasContent(html) {
+      const raw = html || ''
+      const text = raw.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, '').trim()
+      // 纯文本非空，或包含图片，视为有内容（空编辑器会返回 <p><br></p>）
+      return text.length > 0 || /<img\b/i.test(raw)
+    },
     handleCreated(editor) {
       this.editorRef = editor
     },
@@ -238,6 +265,8 @@ export default {
             } else {
               this.$message.error(res.msg)  // 弹出错误的信息
             }
+          }).catch(() => {
+            // 错误提示已由 request 拦截器统一处理
           })
         }
       })
@@ -286,12 +315,17 @@ export default {
           userName: this.userName,
         }
       }).then(res => {
+        if (!res || String(res.code) !== '200') return
         this.tableData = res.data?.list
         this.total = res.data?.total
+      }).catch(() => {
+        // 错误提示已由 request 拦截器统一处理
       })
 
       this.$request.get('/category/selectAll').then(res => {
         this.categoryList = res.data || []
+      }).catch(() => {
+        // 错误提示已由 request 拦截器统一处理
       })
     },
     reset() {
@@ -303,8 +337,29 @@ export default {
     handleCurrentChange(pageNum) {
       this.load(pageNum)
     },
-    handleCoverSuccess(res) {
+    handleCoverSuccess(res, file, fileList) {
+      if (String(res.code) !== '200' || !res.data) {
+        this.$message.error(res.msg || '上传失败')
+        const idx = (fileList || []).indexOf(file)
+        if (idx > -1) fileList.splice(idx, 1)
+        return
+      }
       this.form.cover = res.data
+    },
+    beforeUpload(file) {
+      if (file.size > 20 * 1024 * 1024) {
+        this.$message.error('文件大小不能超过 20MB')
+        return false
+      }
+      const ext = (file.name.split('.').pop() || '').toLowerCase()
+      if (!['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'].includes(ext)) {
+        this.$message.error('仅支持 jpg/jpeg/png/gif/webp/bmp 图片')
+        return false
+      }
+      return true
+    },
+    handleUploadError() {
+      this.$message.error('文件上传失败，请检查网络或文件类型/大小')
     },
   }
 }

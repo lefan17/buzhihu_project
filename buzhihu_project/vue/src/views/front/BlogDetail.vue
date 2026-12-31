@@ -148,16 +148,45 @@ export default {
       reportVisible: false,
       reportReason: '',
       reportDetail: '',
-      defaultAvatar
+      defaultAvatar,
+      loadSeq: 0   // 请求序号：路由切换后丢弃旧请求的响应，避免旧文章覆盖新文章
+    }
+  },
+  watch: {
+    // 同一组件内跳转到另一篇博客（仅 query 变化）时重新加载
+    '$route.query.blogId'(newId) {
+      if (newId === this.blogId) return
+      this.blogId = newId
+      this.init()
+    },
+    '$route.params.blogId'(newId) {
+      if (!newId || newId === this.blogId) return
+      this.blogId = newId
+      this.init()
     }
   },
   created() {
-    // 浏览量+1 后再加载数据，保证页面显示最新阅读数
-    this.$request.put('/blog/updateReadCount/' + this.blogId).then(() => {
-      this.load()
-    })
+    this.init()
   },
   methods: {
+    init() {
+      // 切换文章时清理旧数据并推进请求序号
+      const seq = ++this.loadSeq
+      this.blog = {}
+      this.tagsArr = []
+      this.recommendList = []
+      this.following = false
+      this.reportVisible = false
+      this.reportReason = ''
+      this.reportDetail = ''
+      if (!this.blogId) return
+      // 浏览量+1 后再加载数据，保证页面显示最新阅读数；阅读数更新失败时仍加载正文
+      this.$request.put('/blog/updateReadCount/' + this.blogId).then(() => {
+        if (seq === this.loadSeq) this.load(seq)
+      }).catch(() => {
+        if (seq === this.loadSeq) this.load(seq)
+      })
+    },
 
     toggleFollow() {
       if (!this.user.id) {
@@ -173,7 +202,7 @@ export default {
           this.following = !this.following
           this.$message.success(this.following ? '关注成功' : '已取消关注')
         }
-      })
+      }).catch(() => {})
     },
     openReport() {
       if (!this.user.id) {
@@ -198,7 +227,7 @@ export default {
         } else {
           this.$message.error(res.msg)
         }
-      })
+      }).catch(() => {})
     },
 
     setLikes() {
@@ -208,7 +237,7 @@ export default {
 
           this.load()  // 重新加载数据
         }
-      })
+      }).catch(() => {})
     },
     setCollect() {
       this.$request.post('/collect/set', {fid: this.blogId, module: '博客'}).then(res => {
@@ -217,10 +246,15 @@ export default {
 
           this.load()  // 重新加载数据
         }
-      })
+      }).catch(() => {})
     },
-    load() {
-      this.$request.get('/blog/selectById/' + this.blogId).then(res => {
+    load(seq) {
+      if (seq === undefined) seq = this.loadSeq
+      const blogId = this.blogId
+      if (!blogId) return
+      this.$request.get('/blog/selectById/' + blogId).then(res => {
+        if (seq !== this.loadSeq) return
+        if (!res || String(res.code) !== '200') return
         this.blog = res.data || {}
 
         this.tagsArr = parseTags(this.blog.tags)
@@ -230,13 +264,20 @@ export default {
 
         if (this.user.id && this.blog.user && this.blog.user.id && this.blog.user.id !== this.user.id) {
           this.$request.get('/follow/isFollowing', {params: {followId: this.blog.user.id}}).then(r => {
+            if (seq !== this.loadSeq) return
             this.following = !!r.data
-          })
+          }).catch(() => {})
         }
+      }).catch(() => {
+        // 错误提示已由 request 拦截器统一处理
       })
 
-      this.$request.get('/blog/selectRecommend/' + this.blogId).then(res => {
+      this.$request.get('/blog/selectRecommend/' + blogId).then(res => {
+        if (seq !== this.loadSeq) return
+        if (!res || String(res.code) !== '200') return
         this.recommendList = res.data || []
+      }).catch(() => {
+        // 错误提示已由 request 拦截器统一处理
       })
     },
     highlightCode() {

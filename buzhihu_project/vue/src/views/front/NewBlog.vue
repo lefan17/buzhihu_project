@@ -15,6 +15,8 @@
               :headers="{ token: user.token }"
               list-type="picture"
               :on-success="handleCoverSuccess"
+              :on-error="handleUploadError"
+              :before-upload="beforeUpload"
           >
             <el-button type="primary">上传封面</el-button>
           </el-upload>
@@ -196,23 +198,53 @@ export default {
         }).then(res => {
           if (String(res.code) === '200') {  // 表示成功保存
             this.$message.success('保存成功')
-            // 后端 /blog/add 当前不返回新 id：新增后回到“个人中心-我发表的博客”；若返回了 id 或编辑模式则跳详情
-            const id = (res.data && res.data.id) || this.form.id
-            if (id) {
-              this.$router.push({ path: '/front/blogDetail', query: { blogId: id } })
+            // 后端 /blog/add 返回的是数字 id（res.data 即 id），更新接口可能返回 null/true，编辑模式回退到表单 id
+            const data = res.data
+            let returnedId = null
+            if (typeof data === 'number' || typeof data === 'string') {
+              returnedId = data
+            } else if (data && typeof data === 'object' && data.id != null) {
+              returnedId = data.id
+            }
+            const id = (returnedId !== null && returnedId !== '') ? returnedId : this.form.id
+            if (id !== null && id !== undefined && id !== '') {
+              this.$router.push({ path: '/front/blogDetail', query: { blogId: String(id) } })
             } else {
               this.$router.push({ path: '/front/person', query: { tab: 'blogs' } })
             }
           } else {
-            this.$message.error(res.msg)  // 弹出错误的信息
+            this.$message.error(res.msg || '保存失败')  // 弹出错误的信息
           }
+        }).catch(() => {
+          // 业务错误 / HTTP 异常已由 request 拦截器统一提示，这里不再重复弹窗
         }).finally(() => {
           this.saving = false
         })
       })
     },
-    handleCoverSuccess(res) {
+    handleCoverSuccess(res, file, fileList) {
+      if (String(res.code) !== '200' || !res.data) {
+        this.$message.error(res.msg || '上传失败')
+        const idx = (fileList || []).indexOf(file)
+        if (idx > -1) fileList.splice(idx, 1)
+        return
+      }
       this.form.cover = res.data
+    },
+    beforeUpload(file) {
+      if (file.size > 20 * 1024 * 1024) {
+        this.$message.error('文件大小不能超过 20MB')
+        return false
+      }
+      const ext = (file.name.split('.').pop() || '').toLowerCase()
+      if (!['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'].includes(ext)) {
+        this.$message.error('仅支持 jpg/jpeg/png/gif/webp/bmp 图片')
+        return false
+      }
+      return true
+    },
+    handleUploadError() {
+      this.$message.error('文件上传失败，请检查网络或文件类型/大小')
     },
   }
 }

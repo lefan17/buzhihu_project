@@ -74,8 +74,12 @@ export default {
           name: this.name,
         }
       }).then(res => {
-        this.tableData = res.data?.list
-        this.total = res.data?.total
+        // 业务失败已由 request 拦截器统一提示，这里不再当作成功数据渲染
+        if (!res || String(res.code) !== '200') return
+        this.tableData = Array.isArray(res.data?.list) ? res.data.list : []
+        this.total = Number(res.data?.total) || 0
+      }).catch(() => {
+        // 错误提示已由 request 拦截器统一处理
       })
     },
     reset() {

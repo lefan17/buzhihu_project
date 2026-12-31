@@ -180,7 +180,48 @@ public class UserService {
         if (dto == null || dto.getId() == null) {
             throw new CustomException(ResultCodeEnum.PARAM_ERROR);
         }
+        // P1-7：至少提供一个待修改字段，避免空 <set> 生成非法 SQL 导致 500
+        boolean hasField = isNotBlank(dto.getName()) || isNotBlank(dto.getAvatar()) || isNotBlank(dto.getPhone())
+                || isNotBlank(dto.getEmail()) || isNotBlank(dto.getSex()) || isNotBlank(dto.getInfo())
+                || isNotBlank(dto.getBirth());
+        if (!hasField) {
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "至少需要修改一个资料字段");
+        }
+        if (dto.getName() != null && dto.getName().trim().length() > 50) {
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "姓名长度不能超过50");
+        }
+        if (dto.getPhone() != null && dto.getPhone().trim().length() > 20) {
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "电话长度不能超过20");
+        }
+        if (dto.getEmail() != null) {
+            String email = dto.getEmail().trim();
+            if (email.length() > 100) {
+                throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "邮箱长度不能超过100");
+            }
+            if (!email.isEmpty() && !email.matches("^[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+$")) {
+                throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "邮箱格式不正确");
+            }
+        }
+        if (dto.getInfo() != null && dto.getInfo().length() > 500) {
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "简介长度不能超过500");
+        }
+        if (dto.getBirth() != null) {
+            String birth = dto.getBirth().trim();
+            if (!birth.isEmpty() && !birth.matches("^\\d{4}-\\d{2}-\\d{2}$")) {
+                throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "生日格式须为 yyyy-MM-dd");
+            }
+        }
+        if (dto.getSex() != null) {
+            String sex = dto.getSex().trim();
+            if (!sex.isEmpty() && !"男".equals(sex) && !"女".equals(sex) && !"保密".equals(sex)) {
+                throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "性别取值不合法");
+            }
+        }
         userMapper.updateProfile(dto);
+    }
+
+    private static boolean isNotBlank(String value) {
+        return value != null && !value.trim().isEmpty();
     }
 
     public User selectById(Integer id) {

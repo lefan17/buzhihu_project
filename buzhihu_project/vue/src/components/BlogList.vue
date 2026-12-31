@@ -63,6 +63,14 @@ export default {
   watch: {  // 监听数据变化  加载最新数据
     categoryName() {
       this.loadBlogs(1)
+    },
+    userId() {
+      this.loadBlogs(1)
+    },
+    '$route.query.title'(newTitle, oldTitle) {
+      if (newTitle !== oldTitle) {
+        this.loadBlogs(1)
+      }
     }
   },
   created() {
@@ -108,8 +116,12 @@ export default {
         params.userId = this.userId
       }
       this.$request.get(url, {params: params}).then(res => {
-        this.tableData = res.data?.list
-        this.total = res.data?.total
+        // 业务失败已由 request 拦截器统一提示，这里不再当作成功数据渲染
+        if (!res || String(res.code) !== '200') return
+        this.tableData = Array.isArray(res.data?.list) ? res.data.list : []
+        this.total = Number(res.data?.total) || 0
+      }).catch(() => {
+        // 错误提示已由 request 拦截器统一处理
       })
     },
     handleCurrentChange(pageNum) {

@@ -3,9 +3,12 @@
 #
 # 用法（在仓库根目录执行）：
 #   cp deploy/.env.example deploy/.env
-#   # 编辑 deploy/.env：改 MYSQL_ROOT_PASSWORD / JWT_SECRET / CORS_ALLOWED_ORIGINS ...
+#   # 编辑 deploy/.env：设置必填的 MYSQL_ROOT_PASSWORD / JWT_SECRET，并按需设置 CORS_ALLOWED_ORIGINS 等
 #   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 #   访问 http://<宿主机IP>:<PUBLIC_PORT>（默认 8080）
+#
+# 本地演示（额外挂载 manager.sql 种子数据；仅限本地，禁止用于生产）：
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml --env-file deploy/.env up -d --build
 #
 # 只做语法校验（不需要 docker 守护进程）：
 #   docker compose -f deploy/docker-compose.yml --env-file deploy/.env.example config
@@ -13,8 +16,10 @@
 # 说明：
 #   - 所有 build 的 context 都是仓库根（..），Dockerfile 位于 deploy/；
 #   - deploy/.env 含真实密码/密钥，不要提交到 git（CI 只构建产物、不构建镜像）；
-#   - 数据库 xm-blog 由 MYSQL_DATABASE 在首次初始化时创建，manager.sql 作为
-#     /docker-entrypoint-initdb.d/01-manager.sql 仅在数据卷为空时执行（导入 13 表 + 种子数据）。
+#   - 必填校验：MYSQL_ROOT_PASSWORD、JWT_SECRET 未设置时 compose 直接报错退出；
+#   - 生产不挂载 manager.sql：数据库 xm-blog 由 MYSQL_DATABASE 在首次初始化时创建为空库，
+#     表结构由后端启动时 Flyway（V1 → V2 → V3）创建/升级，不会自动导入 admin/admin 等默认口令种子；
+#     本地演示请叠加 docker-compose.dev.yml 挂回种子脚本。
 # ============================================================
 
 name: buzhihu
@@ -30,13 +35,11 @@ services:
       - --collation-server=utf8mb4_unicode_ci
       - --default-time-zone=+08:00
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 deploy/.env 中设置 MYSQL_ROOT_PASSWORD}
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}"
       MYSQL_DATABASE: xm-blog
       TZ: Asia/Shanghai
     volumes:
       - mysql_data:/var/lib/mysql
-      # 首次初始化（mysql_data 为空）时按文件名顺序执行的初始化脚本：13 张表 + 种子数据
-      - ../manager.sql:/docker-entrypoint-initdb.d/01-manager.sql:ro
     healthcheck:
       # 用 MYSQL_PWD 环境变量传密码，避免密码出现在进程命令行
       test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -uroot --silent"]
@@ -68,9 +71,14 @@ services:
       SPRING_PROFILES_ACTIVE: prod
       DB_URL: "jdbc:mysql://mysql:3306/xm-blog?useUnicode=true&characterEncoding=utf-8&allowMultiQueries=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai"
       DB_USERNAME: ${DB_USERNAME:-root}
-      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 deploy/.env 中设置 MYSQL_ROOT_PASSWORD}
-      JWT_SECRET: ${JWT_SECRET:?请在 deploy/.env 中设置 JWT_SECRET（至少 32 字节随机串）}
+      # 库账号默认 root，口令直接复用必填的 MYSQL_ROOT_PASSWORD（未设置时 compose 报错退出）
+      DB_PASSWORD: "${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}"
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET is required (>=32 bytes)}"
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:${PUBLIC_PORT:-8080}}
+      # 可信代理 IP 列表（逗号分隔，对应 Spring 的 trusted-proxies；为空=不信任任何转发头）。
+      # 经 frontend Nginx 反代时应设为 Nginx 的 IP，否则后端看到的 remoteAddr 都是 Nginx，
+      # 所有请求共享同一登录限流键；当前实现为精确 IP 匹配（不支持 CIDR）。
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       JAVA_OPTS: ${JAVA_OPTS:--Xms256m -Xmx512m}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
       UPLOAD_DIR: /app/files

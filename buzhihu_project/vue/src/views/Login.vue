@@ -19,12 +19,6 @@
             <el-radio value="USER">用户</el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item prop="code">
-          <div style="display: flex">
-            <el-input style="flex: 1" size="large" v-model="code"></el-input>
-            <Identify :identifyCode="identifyCode" @click="refreshCode"/>
-          </div>
-        </el-form-item>
         <el-form-item>
           <el-button size="large" style="width: 100%; background-color: #2a60c9; border-color: #2a60c9; color: white"
                      @click="login">登 录
@@ -42,16 +36,19 @@
 </template>
 
 <script>
-import Identify from "@/components/Identify";
+// 仅允许站内绝对路径：以单个 / 开头、不以 // 开头，且不含反斜杠/控制字符
+function isSafeRedirect(redirect) {
+  if (typeof redirect !== 'string') return false
+  if (!redirect.startsWith('/') || redirect.startsWith('//')) return false
+  if (redirect.includes('\\') || /[\u0000-\u001f]/.test(redirect)) return false
+  return true
+}
 
 export default {
   name: "Login",
-  components: {
-    Identify
-  },
   data() {
     return {
-      form: {role: 'ADMIN'},
+      form: {role: 'USER'},
       rules: {
         username: [
           {required: true, message: '请输入账号', trigger: 'blur'},
@@ -59,40 +56,11 @@ export default {
         password: [
           {required: true, message: '请输入密码', trigger: 'blur'},
         ]
-      },
-      code: '',   // 表单绑定的验证码
-      // 图片验证码
-      identifyCode: '',
-      // 验证码规则
-      identifyCodes: '123456789ABCDEFGHGKMNPQRSTUVWXY',
+      }
     }
   },
-  mounted() {
-    this.refreshCode()
-  },
   methods: {
-    // 切换验证码
-    refreshCode() {
-      this.identifyCode = ''
-      this.makeCode(this.identifyCodes, 4)
-    },
-    // 生成随机验证码
-    makeCode(o, l) {
-      for (let i = 0; i < l; i++) {
-        this.identifyCode += this.identifyCodes[Math.floor(Math.random() * (this.identifyCodes.length))]
-      }
-    },
     login() {
-      if (!this.code) {
-        this.$message.warning('请输入验证码')
-        this.refreshCode()
-        return
-      }
-      if (this.code.toLowerCase() !== this.identifyCode.toLowerCase()) {
-        this.$message.warning('验证码错误')
-        this.refreshCode()
-        return
-      }
       this.$refs['formRef'].validate((valid) => {
         if (valid) {
           // 验证通过
@@ -101,13 +69,13 @@ export default {
               localStorage.setItem("xm-user", JSON.stringify(res.data))  // 存储用户数据
               this.$message.success("登陆成功")
               setTimeout(() => {
-                // 优先回到来源页
+                // 优先回到来源页（仅允许站内路径，防止开放重定向）
                 const redirect = this.$route.query.redirect
-                if (redirect) {
+                if (isSafeRedirect(redirect)) {
                   location.href = redirect
                   return
                 }
-                if (res.data.role === 'ADMIN') {
+                if (res.data && res.data.role === 'ADMIN') {
                   location.href = '/home'
                 } else {
                   location.href = '/front/home'
@@ -115,9 +83,10 @@ export default {
               }, 500)
               // 跳转主页
             } else {
-              this.refreshCode()
-              this.$message.error(res.msg)
+              this.$message.error(res.msg || '登录失败')
             }
+          }).catch(() => {
+            // 业务错误 / HTTP 异常已由 request 拦截器统一提示，这里不再重复弹窗
           })
         }
       })

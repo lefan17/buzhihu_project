@@ -59,6 +59,7 @@
           </div>
         </div>
       </div>
+      <el-empty v-if="!commentList.length" description="暂无评论，快来抢沙发吧~" :image-size="80" />
     </div>
 
     <el-dialog title="举报评论" v-model="reportVisible" width="420px" :close-on-click-modal="false">
@@ -84,6 +85,7 @@
 
 <script>
 import defaultAvatar from '@/assets/imgs/default-avatar.svg'
+import { getStoredUser } from '@/utils/auth'
 
 export default {
   name: "CommentComponent",
@@ -96,7 +98,8 @@ export default {
       commentCount: 0,
       commentContent: '',
       commentList: [],
-      user: JSON.parse(localStorage.getItem('xm-user') || '{}'),
+      user: getStoredUser(),
+      loadSeq: 0,
       reportVisible: false,
       reportReason: '',
       reportDetail: '',
@@ -104,10 +107,35 @@ export default {
       defaultAvatar
     }
   },
+  watch: {
+    // 同一组件内切换博客/活动时，重新加载对应的评论与数量
+    fid() {
+      this.onTargetChange()
+    },
+    module() {
+      this.onTargetChange()
+    }
+  },
   created() {
     this.loadComment()
   },
   methods: {
+    // 以本地登录态为准校验登录，未登录时提示并阻止提交
+    requireLogin() {
+      const user = getStoredUser()
+      if (!user || !user.id) {
+        this.$message.warning('请先登录')
+        return false
+      }
+      this.user = user
+      return true
+    },
+    onTargetChange() {
+      this.commentContent = ''
+      this.commentList = []
+      this.commentCount = 0
+      this.loadComment()
+    },
     openReport(item) {
       if (!this.user.id) {
         this.$message.warning('请先登录')
@@ -132,7 +160,7 @@ export default {
         } else {
           this.$message.error(res.msg)
         }
-      })
+      }).catch(() => {})
     },
     del(id) {   // 单个删除
       this.$confirm('您确定删除吗？', '确认删除', {type: "warning"}).then(response => {
@@ -151,36 +179,59 @@ export default {
       item.showReplyInput = !item.showReplyInput
     },
     addReplay(item) {
+      if (!this.requireLogin()) return
+      const content = (item.replyContent || '').trim()
+      if (!content) {
+        this.$message.warning('请输入回复内容')
+        return
+      }
       this.$request.post('/comment/add', {
         pid: item.id,
         rootId: item.rootId,
-        content: item.replyContent,
+        content: content,
         fid: this.fid,
         module: this.module
       }).then(res => {
         if (res.code === '200') {
           this.$message.success('操作成功')
           item.replyContent = ''
+          item.showReplyInput = false
           this.loadComment()  // 重新加载数据
         }
-      })
+      }).catch(() => {})
     },
     loadComment() {
+      const seq = ++this.loadSeq
+      const params = {fid: this.fid, module: this.module}
       this.$request.get('/comment/selectForUser', {
-        params: {fid: this.fid, module: this.module}
+        params: params
       }).then(res => {
+        if (seq !== this.loadSeq) return
+        if (!res || String(res.code) !== '200') return
         this.commentList = res.data || []
+      }).catch(() => {
+        if (seq === this.loadSeq) this.commentList = []
       })
 
       this.$request.get('/comment/selectCount', {
-        params: {fid: this.fid, module: this.module}
+        params: params
       }).then(res => {
+        if (seq !== this.loadSeq) return
+        if (!res || String(res.code) !== '200') return
         this.commentCount = res.data || 0
+      }).catch(() => {
+        // 错误提示已由 request 拦截器统一处理
       })
     },
     addComment() {
+      if (!this.requireLogin()) return
+      const content = (this.commentContent || '').trim()
+      if (!content) {
+        this.$message.warning('请输入评论内容')
+        return
+      }
       this.$request.post('/comment/add', {
-        content: this.commentContent,
+        content: content,
         fid: this.fid,
         module: this.module
       }).then(res => {
@@ -189,7 +240,7 @@ export default {
           this.commentContent = ''
           this.loadComment()  // 重新加载数据
         }
-      })
+      }).catch(() => {})
     },
   }
 }

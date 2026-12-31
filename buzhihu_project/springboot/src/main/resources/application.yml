@@ -44,6 +44,11 @@ jwt:
   secret: ${JWT_SECRET:dev-only-change-me-please-32bytes-min}
   expire-hours: 2
 
+# 可信反向代理白名单（逗号分隔的远端 IP）。默认空=不信任任何转发头，直接使用 remoteAddr。
+# 部署在 nginx 后时必须通过 TRUSTED_PROXIES 指定 nginx 所在地址，否则所有请求共享同一限流键
+# （同一出口 5 次失败即可锁定任意账号），且 XFF 头不会被采信。
+trusted-proxies: ${TRUSTED_PROXIES:}
+
 app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:*}

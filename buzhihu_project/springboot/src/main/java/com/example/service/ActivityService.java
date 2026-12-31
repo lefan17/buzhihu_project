@@ -194,7 +194,8 @@ public class ActivityService {
         boolean ended = false;
         try {
             if (act.getEnd() != null) {
-                ended = DateUtil.parseDate(act.getEnd()).isBefore(new Date());
+                // P1-4：活动“结束日期”当天仍视为进行中（可报名/显示未结束），次日起才结束
+                ended = LocalDate.parse(act.getEnd()).isBefore(LocalDate.now());
             }
         } catch (Exception ignored) {
             // end 非标准日期时按“未结束”处理，避免列表整体报错

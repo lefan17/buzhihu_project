@@ -18,6 +18,8 @@ public class LoginAttemptService {
     private static final long WINDOW_MS = 15L * 60 * 1000;
     /** 触发阈值后的锁定时长：15 分钟 */
     private static final long LOCK_MS = 15L * 60 * 1000;
+    /** 内存表上限：超过后触发一次过期清理，避免随机用户名撑爆内存 */
+    private static final int CLEANUP_THRESHOLD = 10_000;
 
     private final ConcurrentHashMap<String, Entry> map = new ConcurrentHashMap<>();
 
@@ -31,6 +33,21 @@ public class LoginAttemptService {
         String u = username == null ? "" : username.trim().toLowerCase();
         String i = ip == null ? "" : ip;
         return u + "@" + i;
+    }
+
+    /**
+     * 惰性清理：表过大时删除已过期（锁定已过期或失败窗口已过期）的条目
+     */
+    private void cleanupIfNeeded() {
+        if (map.size() <= CLEANUP_THRESHOLD) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        map.entrySet().removeIf(e -> {
+            Entry x = e.getValue();
+            long expiresAt = x.lockUntil > 0 ? x.lockUntil : x.firstFailAt + WINDOW_MS;
+            return expiresAt <= now;
+        });
     }
 
     /**
@@ -67,6 +84,7 @@ public class LoginAttemptService {
      * 记录一次登录失败
      */
     public void onFailure(String username, String ip) {
+        cleanupIfNeeded();
         String k = key(username, ip);
         long now = System.currentTimeMillis();
         map.compute(k, (key, e) -> {

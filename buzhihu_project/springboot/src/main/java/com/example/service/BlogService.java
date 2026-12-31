@@ -180,11 +180,11 @@ public class BlogService {
         if (blog == null) {
             throw new CustomException(ResultCodeEnum.NOT_FOUND.code, "博客不存在");
         }
-        // 作者信息可能不存在（如管理员创建的博客），需要判空
+        // 作者信息可能不存在（如管理员创建的博客），需要判空。
+        // 安全（P1-1）：公开详情接口只返回可公开的作者字段，绝不把完整 User（手机/邮箱/createTime 等）带出去。
         User user = blog.getUserId() == null ? null : userService.selectById(blog.getUserId());
         if (user != null) {
             List<Blog> userBlogList = blogMapper.selectUserBlog(user.getId());
-            user.setBlogCount(userBlogList.size());
             //  当前用户收到的点赞和收藏的数据
             int userLikesCount = 0;
             int userCollectCount = 0;
@@ -196,9 +196,18 @@ public class BlogService {
                 int collectCount = collectService.selectByFidAndModule(fid, LikesModuleEnum.BLOG.getValue());
                 userCollectCount += collectCount;
             }
-            user.setLikesCount(userLikesCount);
-            user.setCollectCount(userCollectCount);
-            blog.setUser(user);  // 设置作者信息
+            User publicAuthor = new User();
+            publicAuthor.setId(user.getId());
+            publicAuthor.setUsername(user.getUsername());
+            publicAuthor.setName(user.getName());
+            publicAuthor.setAvatar(user.getAvatar());
+            publicAuthor.setInfo(user.getInfo());
+            publicAuthor.setSex(user.getSex());
+            publicAuthor.setBirth(user.getBirth());
+            publicAuthor.setBlogCount(userBlogList.size());
+            publicAuthor.setLikesCount(userLikesCount);
+            publicAuthor.setCollectCount(userCollectCount);
+            blog.setUser(publicAuthor);  // 仅公开字段的作者信息
         }
         // 查询当前博客的点赞数据
         int likesCount = likesService.selectByFidAndModule(id, LikesModuleEnum.BLOG.getValue());
@@ -265,7 +274,8 @@ public class BlogService {
             JSONArray tagsArr = JSONUtil.parseArray(tags);
             for (Object tag : tagsArr) {
                 // 筛选出包含当前博客标签的其他的博客列表
-                Set<Blog> collect = blogList.stream().filter(b -> b.getTags().contains(tag.toString()) && !blogId.equals(b.getId()))
+                Set<Blog> collect = blogList.stream()
+                        .filter(b -> b.getTags() != null && b.getTags().contains(tag.toString()) && !blogId.equals(b.getId()))
                         .collect(Collectors.toSet());
                 blogSet.addAll(collect);
             }
@@ -354,7 +364,6 @@ public class BlogService {
     }
 
 }
-
 
 
 

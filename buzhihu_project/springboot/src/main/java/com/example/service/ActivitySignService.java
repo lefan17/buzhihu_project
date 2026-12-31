@@ -19,7 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.annotation.Resource;
-import java.util.Date;
+import java.time.LocalDate;
 import java.util.List;
 
 @Service
@@ -52,7 +52,8 @@ public class ActivitySignService {
         boolean ended = false;
         try {
             if (activity.getEnd() != null) {
-                ended = DateUtil.parseDate(activity.getEnd()).isBefore(new Date());
+                // P1-4：结束日期当天仍可报名，次日起才判定已结束
+                ended = LocalDate.parse(activity.getEnd()).isBefore(LocalDate.now());
             }
         } catch (Exception ignored) {
         }

@@ -27,6 +27,41 @@ request.interceptors.request.use(config => {
     return Promise.reject(error)
 });
 
+// HTTP 状态码兜底提示（后端未返回 msg 时使用）
+const HTTP_STATUS_MESSAGES = {
+    400: '请求参数错误',
+    401: '登录已过期，请重新登录',
+    403: '无权限执行该操作',
+    404: '请求的资源不存在',
+    405: '请求方法不被允许',
+    408: '请求超时，请稍后重试',
+    413: '请求内容过大',
+    429: '请求过于频繁，请稍后重试',
+    500: '服务器内部错误，请稍后重试',
+    502: '网关错误，请稍后重试',
+    503: '服务暂不可用，请稍后重试',
+    504: '网关超时，请稍后重试'
+}
+
+// 业务错误统一构造成“已提示过”的 Error，调用方 catch 中不会再次弹窗
+function createBizError(res, msg) {
+    const error = new Error(msg || '请求失败')
+    error.code = res && res.code
+    error.data = res
+    error.handled = true
+    return error
+}
+
+// 401：记录来源页面，清理登录态并跳转登录（保留原有逻辑）
+function handleUnauthorized() {
+    const current = router.currentRoute.value
+    if (current.path !== '/login') {
+        const redirect = current.fullPath
+        localStorage.removeItem('xm-user')
+        router.push({path: '/login', query: {redirect: redirect}})
+    }
+}
+
 // response 拦截器
 // 可以在接口响应后统一处理结果
 request.interceptors.response.use(
@@ -42,27 +77,50 @@ request.interceptors.response.use(
             }
         }
         if (res && res.code === '401') {
-            // 记录来源页面，登录后回跳
-            const current = router.currentRoute.value
-            if (current.path !== '/login') {
-                const redirect = current.fullPath
-                localStorage.removeItem('xm-user')
-                router.push({path: '/login', query: {redirect: redirect}})
-            }
+            handleUnauthorized()
+            return Promise.reject(createBizError(res, res.msg || '登录已过期，请重新登录'))
         }
         if (res && res.code === '5007') {
             // 账号被封禁：清理登录态并提示
-            ElMessage.error(res.msg || '账号已被封禁，请联系管理员')
+            const msg = res.msg || '账号已被封禁，请联系管理员'
+            ElMessage.error(msg)
             localStorage.removeItem('xm-user')
             const current = router.currentRoute.value
             if (current.path !== '/login') {
                 router.push('/login')
             }
+            return Promise.reject(createBizError(res, msg))
+        }
+        // 其他业务错误：统一提示并 reject，避免页面把失败当成功继续走成功分支
+        if (res && typeof res === 'object' && Object.prototype.hasOwnProperty.call(res, 'code')
+            && String(res.code) !== '200') {
+            const msg = res.msg || '请求失败'
+            ElMessage.error(msg)
+            return Promise.reject(createBizError(res, msg))
         }
         return res;
     },
     error => {
         console.error('response error: ' + error) // for debug
+        let msg = ''
+        if (error && error.response) {
+            const {status, data} = error.response
+            // 优先使用后端返回的 msg；没有则按 HTTP 状态码提示
+            const serverMsg = data && typeof data === 'object' ? data.msg : ''
+            msg = serverMsg || HTTP_STATUS_MESSAGES[status] || `请求失败（${status}）`
+            if (status === 401) {
+                handleUnauthorized()
+            }
+        } else if (error && error.code === 'ECONNABORTED') {
+            msg = '请求超时，请稍后重试'
+        } else {
+            msg = '网络异常，请检查网络连接后重试'
+        }
+        ElMessage.error(msg)
+        if (error) {
+            error.handled = true
+            error.msg = msg
+        }
         return Promise.reject(error)
     }
 )

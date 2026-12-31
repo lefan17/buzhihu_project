@@ -7,7 +7,7 @@ on:
   pull_request:
     branches: [main]
 
-# 只读权限即可（CI 只做构建，不推送镜像、不发布）
+# 只读权限即可（CI 只做测试与构建，不推送镜像、不发布）
 permissions:
   contents: read
 
@@ -35,9 +35,9 @@ jobs:
           cache: maven
           cache-dependency-path: buzhihu_project/springboot/pom.xml
 
-      - name: Build backend jar (skip tests)
-        # 后端当前没有测试代码；后续补充 src/test 后可在此改为 mvn -B verify
-        run: mvn -B -DskipTests package
+      - name: Test and build backend jar (mvn verify)
+        # src/test 下现有 21 个测试类 / 275 项测试（JUnit 5）；verify 会先跑 surefire 测试再打包可执行 jar
+        run: mvn -B verify
 
       - name: Upload backend jar artifact
         uses: actions/upload-artifact@v4
