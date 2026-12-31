@@ -182,7 +182,8 @@ class ActivityServiceTest {
         when(userMapper.selectById(9)).thenReturn(bannedUser);
         try (MockedStatic<TokenUtils> mocked = Mockito.mockStatic(TokenUtils.class)) {
             mocked.when(TokenUtils::getCurrentUser).thenReturn(JwtTestSupport.principal(1, "ADMIN"));
-            assertThatThrownBy(() -> activityService.add(missing)).isInstanceOf(CustomException.class);
+            assertThatThrownBy(() -> activityService.add(missing))
+                    .satisfies(e -> assertCustomCode(e, "5004", "用户不存在"));
             assertThatThrownBy(() -> activityService.add(banned))
                     .isInstanceOf(CustomException.class)
                     .satisfies(e -> assertThat(((CustomException) e).getMsg()).contains("封禁"));

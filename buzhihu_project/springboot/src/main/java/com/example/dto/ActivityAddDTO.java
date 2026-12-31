@@ -33,7 +33,7 @@ public class ActivityAddDTO {
     @Max(value = 100000, message = "报名人数上限不能超过100000")
     private Integer maxCount;
     /**
-     * 作者用户ID：仅管理员新建/管理端改归属时生效，普通用户提交会被服务端强制覆盖为本人ID。
+     * 作者用户ID：仅管理员新建/管理端改归属时使用，须为存在、未被封禁的 USER；普通用户提交活动会被服务端拒绝（403），不会覆盖为本人。
      */
     private Integer userId;
 
