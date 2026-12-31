@@ -20,6 +20,7 @@ import com.example.mapper.CommentMapper;
 import com.example.mapper.LikesMapper;
 import com.example.mapper.NotificationMapper;
 import com.example.mapper.ReportMapper;
+import com.example.mapper.UserMapper;
 import com.example.utils.HtmlUtils;
 import com.example.utils.PageUtils;
 import com.example.utils.TokenUtils;
@@ -72,6 +73,9 @@ public class BlogService {
     @Resource
     private ReportMapper reportMapper;
 
+    @Resource
+    private UserMapper userMapper;
+
     /**
      * 新增
      */
@@ -81,12 +85,33 @@ public class BlogService {
         validateAndClean(blog);
         blog.setDate(DateUtil.today());
         Account currentUser = TokenUtils.getCurrentUser();
-        if (RoleEnum.USER.name().equals(currentUser.getRole())) {
+        if (currentUser != null && RoleEnum.USER.name().equals(currentUser.getRole())) {
+            // 普通用户只能以自己名义发布，忽略请求中的 userId
             blog.setUserId(currentUser.getId());
+        } else {
+            // 管理员代发：必须显式选择一个用户作为作者，避免 userId 为空导致作者/通知断链
+            blog.setUserId(requireValidAuthor(dto.getUserId()));
         }
         blog.setReadCount(0);
         blogMapper.insert(blog);
         return blog.getId();
+    }
+
+    /**
+     * 校验管理员指定的作者：必须是存在的普通用户且未被封禁（status="1" 为封禁）。
+     */
+    private Integer requireValidAuthor(Integer userId) {
+        if (userId == null) {
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "请选择作者");
+        }
+        User author = userMapper.selectById(userId);
+        if (author == null || !RoleEnum.USER.name().equals(author.getRole())) {
+            throw new CustomException(ResultCodeEnum.USER_NOT_EXIST_ERROR);
+        }
+        if ("1".equals(author.getStatus())) {
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "该作者已被封禁，请选择其他用户");
+        }
+        return userId;
     }
 
     /**
@@ -142,6 +167,15 @@ public class BlogService {
         }
         Blog blog = new Blog();
         BeanUtils.copyProperties(dto, blog);
+        if (currentUser != null && RoleEnum.USER.name().equals(currentUser.getRole())) {
+            // 普通用户编辑不能转移归属
+            blog.setUserId(null);
+        } else if (dto.getUserId() != null) {
+            // 管理员可在编辑时把归属改到另一个有效用户；不传 userId 则保持原归属
+            blog.setUserId(requireValidAuthor(dto.getUserId()));
+        } else {
+            blog.setUserId(null);
+        }
         validateAndClean(blog);
         blogMapper.updateById(blog);
         return blog.getId();
@@ -364,7 +398,6 @@ public class BlogService {
     }
 
 }
-
 
 
 

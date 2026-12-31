@@ -14,6 +14,7 @@ import com.example.mapper.CommentMapper;
 import com.example.mapper.LikesMapper;
 import com.example.mapper.NotificationMapper;
 import com.example.mapper.ReportMapper;
+import com.example.mapper.UserMapper;
 import com.example.utils.HtmlUtils;
 import com.example.utils.PageUtils;
 import com.example.utils.TokenUtils;
@@ -67,8 +68,11 @@ public class ActivityService {
     @Resource
     private ReportMapper reportMapper;
 
+    @Resource
+    private UserMapper userMapper;
+
     /**
-     * 新增（写入活动归属人，修复 owner 断链）
+     * 新增（写入活动归属人：普通用户强制本人；管理员必须显式选择作者用户）
      */
     @Transactional(rollbackFor = Exception.class)
     public Integer add(ActivityAddDTO dto) {
@@ -76,15 +80,34 @@ public class ActivityService {
         BeanUtils.copyProperties(dto, activity);
         validateActivity(activity);
         Account currentUser = TokenUtils.getCurrentUser();
-        // F-01：仅普通用户创建时才写 owner；管理员/系统创建绝不把 admin.id 写入 user_id，
-        // 否则 activity.user_id 与 user 表同号，通知/BAN 会误伤同号普通用户。无 USER owner 时保持 null。
+        // admin 与 user 是两张表、id 会撞车：管理员/系统创建时绝不把 admin.id 写入 user_id，
+        // 而是使用请求中显式选择的普通用户作者（userId），由 requireValidAuthor 校验。
         if (currentUser != null && RoleEnum.USER.name().equals(currentUser.getRole()) && currentUser.getId() != null) {
             activity.setUserId(currentUser.getId());
+        } else {
+            activity.setUserId(requireValidAuthor(dto.getUserId()));
         }
         activity.setReadCount(0);
         activity.setSignCount(0);
         activityMapper.insert(activity);
         return activity.getId();
+    }
+
+    /**
+     * 校验管理员指定的作者：必须是存在的普通用户且未被封禁（status="1" 为封禁）。
+     */
+    private Integer requireValidAuthor(Integer userId) {
+        if (userId == null) {
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "请选择作者");
+        }
+        User author = userMapper.selectById(userId);
+        if (author == null || !RoleEnum.USER.name().equals(author.getRole())) {
+            throw new CustomException(ResultCodeEnum.USER_NOT_EXIST_ERROR);
+        }
+        if ("1".equals(author.getStatus())) {
+            throw new CustomException(ResultCodeEnum.PARAM_ERROR.code, "该作者已被封禁，请选择其他用户");
+        }
+        return userId;
     }
 
     /**
@@ -126,6 +149,15 @@ public class ActivityService {
         }
         Activity activity = new Activity();
         BeanUtils.copyProperties(dto, activity);
+        if (currentUser != null && RoleEnum.USER.name().equals(currentUser.getRole())) {
+            // 普通用户编辑不能转移归属
+            activity.setUserId(null);
+        } else if (dto.getUserId() != null) {
+            // 管理员可在编辑时把归属改到另一个有效用户；不传 userId 则保持原归属
+            activity.setUserId(requireValidAuthor(dto.getUserId()));
+        } else {
+            activity.setUserId(null);
+        }
         validateActivity(activity);
         activityMapper.updateById(activity);
         return activity.getId();

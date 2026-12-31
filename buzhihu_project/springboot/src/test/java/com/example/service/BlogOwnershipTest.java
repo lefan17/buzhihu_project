@@ -4,6 +4,7 @@ import com.example.common.enums.ResultCodeEnum;
 import com.example.dto.BlogAddDTO;
 import com.example.dto.BlogUpdateDTO;
 import com.example.entity.Blog;
+import com.example.entity.User;
 import com.example.exception.CustomException;
 import com.example.mapper.BlogMapper;
 import com.example.mapper.CategoryMapper;
@@ -12,6 +13,7 @@ import com.example.mapper.CommentMapper;
 import com.example.mapper.LikesMapper;
 import com.example.mapper.NotificationMapper;
 import com.example.mapper.ReportMapper;
+import com.example.mapper.UserMapper;
 import com.example.support.JwtTestSupport;
 import com.example.utils.HtmlUtils;
 import com.example.utils.TokenUtils;
@@ -60,6 +62,8 @@ class BlogOwnershipTest {
     private NotificationMapper notificationMapper;
     @Mock
     private ReportMapper reportMapper;
+    @Mock
+    private UserMapper userMapper;
 
     @InjectMocks
     private BlogService blogService;
@@ -120,23 +124,92 @@ class BlogOwnershipTest {
     }
 
     @Test
-    @DisplayName("add：管理员发博客不写 userId（保持 null），不会把 admin.id 写入 blog.user_id")
-    void addByAdminKeepsUserIdNull() {
+    @DisplayName("add：管理员发博客必须显式选择作者用户，成功时写入所选 userId（绝不写 admin.id）")
+    void addByAdminUsesSelectedAuthor() {
         when(categoryMapper.selectById(1)).thenReturn(new com.example.entity.Category());
+        User author = new User();
+        author.setId(8);
+        author.setRole("USER");
+        author.setStatus("0");
+        when(userMapper.selectById(8)).thenReturn(author);
         doAnswer(inv -> {
             Blog b = inv.getArgument(0);
             b.setId(61);
             return 1;
         }).when(blogMapper).insert(any(Blog.class));
 
+        BlogAddDTO dto = addDto("官方博客", "正文", null, 1);
+        dto.setUserId(8);
         try (MockedStatic<TokenUtils> mocked = Mockito.mockStatic(TokenUtils.class)) {
             mocked.when(TokenUtils::getCurrentUser).thenReturn(JwtTestSupport.principal(1, "ADMIN"));
-            blogService.add(addDto("官方博客", "正文", null, 1));
+            blogService.add(dto);
         }
 
         ArgumentCaptor<Blog> captor = ArgumentCaptor.forClass(Blog.class);
         verify(blogMapper).insert(captor.capture());
-        assertThat(captor.getValue().getUserId()).isNull();
+        assertThat(captor.getValue().getUserId()).isEqualTo(8);
+    }
+
+    @Test
+    @DisplayName("add：管理员未选择作者（userId 为空）抛 400 请选择作者，不执行 insert")
+    void addByAdminWithoutAuthorRejected() {
+        when(categoryMapper.selectById(1)).thenReturn(new com.example.entity.Category());
+        try (MockedStatic<TokenUtils> mocked = Mockito.mockStatic(TokenUtils.class)) {
+            mocked.when(TokenUtils::getCurrentUser).thenReturn(JwtTestSupport.principal(1, "ADMIN"));
+            assertThatThrownBy(() -> blogService.add(addDto("官方博客", "正文", null, 1)))
+                    .isInstanceOf(CustomException.class)
+                    .satisfies(e -> {
+                        CustomException ce = (CustomException) e;
+                        assertThat(ce.getCode()).isEqualTo("400");
+                        assertThat(ce.getMsg()).contains("请选择作者");
+                    });
+        }
+        verifyNoInteractions(blogMapper);
+    }
+
+    @Test
+    @DisplayName("add：管理员选择不存在/被封禁用户作为作者均被拒绝，不执行 insert")
+    void addByAdminRejectsInvalidAuthor() {
+        when(categoryMapper.selectById(1)).thenReturn(new com.example.entity.Category());
+        BlogAddDTO missing = addDto("t", "正文", null, 1);
+        missing.setUserId(999999);
+        BlogAddDTO banned = addDto("t", "正文", null, 1);
+        banned.setUserId(9);
+        User bannedUser = new User();
+        bannedUser.setId(9);
+        bannedUser.setRole("USER");
+        bannedUser.setStatus("1");
+        when(userMapper.selectById(999999)).thenReturn(null);
+        when(userMapper.selectById(9)).thenReturn(bannedUser);
+        try (MockedStatic<TokenUtils> mocked = Mockito.mockStatic(TokenUtils.class)) {
+            mocked.when(TokenUtils::getCurrentUser).thenReturn(JwtTestSupport.principal(1, "ADMIN"));
+            assertThatThrownBy(() -> blogService.add(missing)).isInstanceOf(CustomException.class);
+            assertThatThrownBy(() -> blogService.add(banned))
+                    .isInstanceOf(CustomException.class)
+                    .satisfies(e -> assertThat(((CustomException) e).getMsg()).contains("封禁"));
+        }
+        verifyNoInteractions(blogMapper);
+    }
+
+    @Test
+    @DisplayName("add：普通用户伪造 userId 无效，服务端强制写本人 ID")
+    void addByUserIgnoresSpoofedAuthor() {
+        when(categoryMapper.selectById(1)).thenReturn(new com.example.entity.Category());
+        doAnswer(inv -> {
+            Blog b = inv.getArgument(0);
+            b.setId(62);
+            return 1;
+        }).when(blogMapper).insert(any(Blog.class));
+        BlogAddDTO dto = addDto("我的博客", "正文", null, 1);
+        dto.setUserId(8);
+        try (MockedStatic<TokenUtils> mocked = Mockito.mockStatic(TokenUtils.class)) {
+            mocked.when(TokenUtils::getCurrentUser).thenReturn(JwtTestSupport.principal(7, "USER"));
+            blogService.add(dto);
+        }
+        ArgumentCaptor<Blog> captor = ArgumentCaptor.forClass(Blog.class);
+        verify(blogMapper).insert(captor.capture());
+        assertThat(captor.getValue().getUserId()).isEqualTo(7);
+        verifyNoInteractions(userMapper);
     }
 
     @Test
@@ -234,6 +307,44 @@ class BlogOwnershipTest {
         assertThatThrownBy(() -> blogService.updateById(updateDto(10)))
                 .satisfies(e -> assertCustomCode(e, "404", "博客不存在"));
         verify(blogMapper, never()).updateById(any(Blog.class));
+    }
+
+    @Test
+    @DisplayName("updateById：普通用户编辑自己的博客不能把归属改到别人（userId 被忽略）")
+    void userUpdateCannotTransferOwnership() {
+        when(blogMapper.selectById(10)).thenReturn(existing(10, 7));
+        when(categoryMapper.selectById(1)).thenReturn(new com.example.entity.Category());
+        BlogUpdateDTO dto = updateDto(10);
+        dto.setUserId(8);
+        try (MockedStatic<TokenUtils> mocked = Mockito.mockStatic(TokenUtils.class)) {
+            mocked.when(TokenUtils::getCurrentUser).thenReturn(JwtTestSupport.principal(7, "USER"));
+            blogService.updateById(dto);
+        }
+        ArgumentCaptor<Blog> captor = ArgumentCaptor.forClass(Blog.class);
+        verify(blogMapper).updateById(captor.capture());
+        assertThat(captor.getValue().getUserId()).isNull();
+        verifyNoInteractions(userMapper);
+    }
+
+    @Test
+    @DisplayName("updateById：管理员编辑可把博客归属改到另一个有效用户")
+    void adminUpdateCanReassignAuthor() {
+        when(blogMapper.selectById(10)).thenReturn(existing(10, 8));
+        when(categoryMapper.selectById(1)).thenReturn(new com.example.entity.Category());
+        User author = new User();
+        author.setId(9);
+        author.setRole("USER");
+        author.setStatus("0");
+        when(userMapper.selectById(9)).thenReturn(author);
+        BlogUpdateDTO dto = updateDto(10);
+        dto.setUserId(9);
+        try (MockedStatic<TokenUtils> mocked = Mockito.mockStatic(TokenUtils.class)) {
+            mocked.when(TokenUtils::getCurrentUser).thenReturn(JwtTestSupport.principal(1, "ADMIN"));
+            blogService.updateById(dto);
+        }
+        ArgumentCaptor<Blog> captor = ArgumentCaptor.forClass(Blog.class);
+        verify(blogMapper).updateById(captor.capture());
+        assertThat(captor.getValue().getUserId()).isEqualTo(9);
     }
 
     // ---------- 删除归属与级联 ----------

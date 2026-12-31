@@ -32,6 +32,10 @@ public class ActivityAddDTO {
     @Min(value = 0, message = "报名人数上限不能小于0")
     @Max(value = 100000, message = "报名人数上限不能超过100000")
     private Integer maxCount;
+    /**
+     * 作者用户ID：仅管理员新建/管理端改归属时生效，普通用户提交会被服务端强制覆盖为本人ID。
+     */
+    private Integer userId;
 
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
@@ -53,4 +57,6 @@ public class ActivityAddDTO {
     public void setCover(String cover) { this.cover = cover; }
     public Integer getMaxCount() { return maxCount; }
     public void setMaxCount(Integer maxCount) { this.maxCount = maxCount; }
+    public Integer getUserId() { return userId; }
+    public void setUserId(Integer userId) { this.userId = userId; }
 }

@@ -83,6 +83,11 @@
             <el-option v-for="item in categoryList" :key="item.id" :value="item.id" :label="item.name"></el-option>
           </el-select>
         </el-form-item>
+        <el-form-item label="发布人" prop="userId">
+          <el-select v-model="form.userId" filterable placeholder="请选择作者（普通用户）" style="width: 100%">
+            <el-option v-for="item in authorList" :key="item.id" :value="item.id" :label="authorLabel(item)"></el-option>
+          </el-select>
+        </el-form-item>
         <el-form-item label="标签" prop="tags">
           <el-select v-model="tagsArr" multiple filterable allow-create default-first-option style="width: 100%">
             <el-option value="后端"></el-option>
@@ -162,6 +167,9 @@ export default {
         title: [
           { required: true, message: '请输入标题', trigger: 'blur' },
         ],
+        userId: [
+          { required: true, message: '请选择作者', trigger: 'change' },
+        ],
         categoryId: [
           { required: true, message: '请选择分类', trigger: 'change' },
         ],
@@ -180,6 +188,7 @@ export default {
       },
       ids: [],
       categoryList: [],
+      authorList: [],
       tagsArr: [],
       valueHtml: '',
       toolbarConfig: {},
@@ -217,8 +226,22 @@ export default {
   },
   created() {
     this.load(1)
+    this.loadUsers()
   },
   methods: {
+    loadUsers() {
+      this.$request.get('/user/selectAll').then(res => {
+        if (!res || String(res.code) !== '200') return
+        // 作者必须是普通用户且未被封禁（status="1" 为封禁）
+        this.authorList = (res.data || []).filter(u => String(u.role) !== 'ADMIN' && String(u.status) !== '1')
+      }).catch(() => {
+        // 错误提示已由 request 拦截器统一处理
+      })
+    },
+    authorLabel(item) {
+      const name = item.name || item.username || ('用户#' + item.id)
+      return item.username ? `${name}（${item.username}）` : name
+    },
     parseTags,
     hasContent(html) {
       const raw = html || ''

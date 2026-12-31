@@ -18,6 +18,10 @@ public class BlogAddDTO {
     private String tags;
     @NotNull(message = "分类不能为空")
     private Integer categoryId;
+    /**
+     * 作者用户ID：仅管理员新建/管理端改归属时生效，普通用户提交会被服务端强制覆盖为本人ID。
+     */
+    private Integer userId;
 
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title; }
@@ -31,4 +35,6 @@ public class BlogAddDTO {
     public void setTags(String tags) { this.tags = tags; }
     public Integer getCategoryId() { return categoryId; }
     public void setCategoryId(Integer categoryId) { this.categoryId = categoryId; }
+    public Integer getUserId() { return userId; }
+    public void setUserId(Integer userId) { this.userId = userId; }
 }

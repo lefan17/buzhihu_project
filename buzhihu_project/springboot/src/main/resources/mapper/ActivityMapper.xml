@@ -178,6 +178,9 @@
             <if test="maxCount != null">
                 max_count = #{maxCount},
             </if>
+            <if test="userId != null">
+                user_id = #{userId},
+            </if>
         </set>
         where id = #{id}
     </update>

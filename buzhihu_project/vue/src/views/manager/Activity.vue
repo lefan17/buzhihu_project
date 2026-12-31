@@ -98,6 +98,11 @@
         <el-form-item label="主办方" prop="host">
           <el-input v-model="form.host" placeholder="主办方"></el-input>
         </el-form-item>
+        <el-form-item label="发布人" prop="userId">
+          <el-select v-model="form.userId" filterable placeholder="请选择作者（普通用户）" style="width: 100%">
+            <el-option v-for="item in authorList" :key="item.id" :value="item.id" :label="authorLabel(item)"></el-option>
+          </el-select>
+        </el-form-item>
         <el-form-item label="报名上限" prop="maxCount">
           <el-input-number :min="0" v-model="form.maxCount" style="width: 100%"></el-input-number>
           <div style="color: #999; font-size: 12px">0 表示不限人数</div>
@@ -191,8 +196,12 @@ export default {
         host: [
           {required: true, message: '请输入活动主办方', trigger: 'blur'},
         ],
+        userId: [
+          {required: true, message: '请选择作者', trigger: 'change'},
+        ],
       },
       ids: [],
+      authorList: [],
       content: '',
       fromVisible1: false,
       valueHtml: '',
@@ -233,8 +242,22 @@ export default {
 
   created() {
     this.load(1)
+    this.loadUsers()
   },
   methods: {
+    loadUsers() {
+      this.$request.get('/user/selectAll').then(res => {
+        if (!res || String(res.code) !== '200') return
+        // 作者必须是普通用户且未被封禁（status="1" 为封禁）
+        this.authorList = (res.data || []).filter(u => String(u.role) !== 'ADMIN' && String(u.status) !== '1')
+      }).catch(() => {
+        // 错误提示已由 request 拦截器统一处理
+      })
+    },
+    authorLabel(item) {
+      const name = item.name || item.username || ('用户#' + item.id)
+      return item.username ? `${name}（${item.username}）` : name
+    },
     handleCreated(editor) {
       this.editorRef = editor
     },

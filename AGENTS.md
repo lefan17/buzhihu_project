@@ -19,7 +19,7 @@ D:\DSH\DSH_project\buzhihu_project\        ← 仓库根（Git 根）：AGENTS.m
    - **空库交给 Flyway**：建库 `xm-blog`（utf8mb4）后直接启动后端，Flyway 按 `V1 → V2 → V3` 建表/升级（无种子数据）；
    - **本地演示导入种子**：新建库后导入仓库根 `manager.sql`（13 张表 + 当前全部索引 + 种子数据），**首次启动后端需设 `SPRING_FLYWAY_BASELINE_VERSION=3`**（让 Flyway 把全量快照记为 V3 基线，避免重放 V2 报重复列）；或直接用 `docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml up -d --build`（dev 覆盖文件已设该变量）。
    - 已有旧库升级不要重导 `manager.sql`，交给 Flyway 执行 V2/V3。
-2. 后端 `cd buzhihu_project/springboot && mvn spring-boot:run`（或 IDEA 跑主类）→ 9091；`mvn test` / `mvn -B verify` 可跑 `src/test` 下 27 个测试类、300 项测试（JUnit 5 + Mockito）。
+2. 后端 `cd buzhihu_project/springboot && mvn spring-boot:run`（或 IDEA 跑主类）→ 9091；`mvn test` / `mvn -B verify` 可跑 `src/test` 下 27 个测试类、310 项测试（JUnit 5 + Mockito）。
 3. 前端 `cd buzhihu_project/vue && npm ci && npm run dev` → 8080（`package.json` 有 `dev` / `build` / `preview` / `serve`，`serve` 为 `vite` 等价别名）；`npm run build` 产出 `dist/`，`npm run preview` 本地预览。
 
 ## 硬约束
@@ -28,6 +28,7 @@ D:\DSH\DSH_project\buzhihu_project\        ← 仓库根（Git 根）：AGENTS.m
 - 开发端口：后端 9091（`springboot/src/main/resources/application.yml:2`），前端 Vite dev server 8080（`vue/vite.config.js:25`，代理 `/login` 等 API 前缀到 `http://localhost:9091`）；前端 API 基址取 `VITE_API_BASE_URL`（`vue/src/utils/request.js`，默认留空 = 同源相对路径，开发由 Vite 代理转发），改端口别只改 request.js。
 - 库名 `xm-blog` 出现在 `application.yml` 的 JDBC URL、`deploy/docker-compose.yml` 的 `MYSQL_DATABASE`/`DB_URL` 与 `manager.sql` 使用说明中，改名需同步。
 - jwt 拦截器 `addPathPatterns("/**")`，但 `/`、`/login`、`/register`、`/files/**`、`/actuator/health` 与一批只读前台接口在 exclude 名单里——加接口时先看 `WebConfig.java`。
+- **内容作者归属（方案 A）**：普通用户发博客/活动时作者强制为本人（请求里的 `userId` 被忽略），普通用户编辑不能转移归属；管理员在管理端新建博客/活动必须选择一名普通用户作者（`userId` 必填，须为存在、未被封禁的 `USER`），管理端编辑可改归属、不传 `userId` 则保持原归属。前端 `vue/src/views/manager/Blog.vue`、`Activity.vue` 已加「发布人」下拉（数据来自 `/user/selectAll`，过滤封禁用户）；`ActivityMapper.xml` 的 `updateById` 已支持更新 `user_id`。
 - 生产 Compose 不挂载 `manager.sql`、不自动导入种子数据（`admin/admin`、`zhangsan/123456`、`lisi/123456` 仅本地演示）；`deploy/.env` 含真实密码/密钥，不要提交到 git。
 - `node_modules/`、`files/`、`*.zip` 是依赖/素材，不作为修改目标。
 

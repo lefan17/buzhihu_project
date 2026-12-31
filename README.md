@@ -123,7 +123,7 @@ cd buzhihu_project/springboot
 mvn spring-boot:run
 ```
 
-> - 需要 JDK 17（`java -version`、`JAVA_HOME` 指向 17）与 Maven 3.9+。也可以先 `mvn -B verify`（运行 27 个测试类 / 300 项测试并打包；仅打包可加 `-DskipTests`），再从工程根（`buzhihu_project/`，含 `files/` 的那层）启动：`java -jar springboot/target/*.jar`（最终 jar 名以 `pom.xml` 的 `finalName` 为准，故用通配）。
+> - 需要 JDK 17（`java -version`、`JAVA_HOME` 指向 17）与 Maven 3.9+。也可以先 `mvn -B verify`（运行 27 个测试类 / 310 项测试并打包；仅打包可加 `-DskipTests`），再从工程根（`buzhihu_project/`，含 `files/` 的那层）启动：`java -jar springboot/target/*.jar`（最终 jar 名以 `pom.xml` 的 `finalName` 为准，故用通配）。
 > - **上传/读取目录**：默认是「后端工作目录/files」，可用 `UPLOAD_DIR`（对应 `app.upload-dir`）覆盖。`mvn spring-boot:run` 已由 `pom.xml` 的 `spring-boot-maven-plugin` 固定以工程根为工作目录，因此 `manager.sql` 种子引用的 `/files/1697438073596-avatar.png`、`/files/1744708788527-bingyin.jpg`（在 `buzhihu_project/files/`）可直接访问，新上传的图片也落在该目录；若从其它目录直接 `java -jar` 启动，请把 `UPLOAD_DIR` 指向 `buzhihu_project/files` 或先切到工程根。
 
 **3. 启动前端**（端口 8080，浏览器访问 <http://localhost:8080>）
@@ -254,6 +254,7 @@ docker run --rm -v buzhihu_uploads:/data -v "$PWD/backup":/backup alpine tar xzf
 ## 🛡️ 安全说明
 
 - **鉴权**：JWT 仅从请求 Header（`token`）读取，查询串里的 token 一律忽略；改密后旧 token 立即失效；管理接口需 `ADMIN` 角色，写操作做归属校验。
+- **内容作者归属**：普通用户发布博客/活动时作者强制为本人（忽略请求里的 `userId`）；管理员在管理端新建博客/活动**必须选择一名普通用户作为作者**（`userId` 必填，校验用户存在、角色为 `USER` 且未被封禁），管理端编辑可改归属、不传 `userId` 时保持原归属；普通用户编辑自己的内容不能转移归属。管理端的「发布人」下拉来自 `/user/selectAll`（仅管理员可访问）。
 - **密码**：新密码 BCrypt 加盐存储；历史 MD5 密文在登录成功后自动升级为 BCrypt；注册要求用户名 3–20 位字母/数字/下划线，密码 8–32 位且同时含字母和数字。
 - **输入校验与 XSS**：注册/博客/评论/活动等使用 DTO 校验；博客正文与评论入库前经 jsoup 白名单消毒（评论限长 1000 字符）。
 - **上传**：仅允许图片扩展名 `jpg/jpeg/png/gif/webp/bmp`，并校验文件头魔数；单文件 ≤ 20MB；Nginx `client_max_body_size 21m` 与后端 20MB 对齐；上传目录挂持久卷，生产建议再加对象存储/内容安全。
@@ -271,15 +272,15 @@ docker run --rm -v buzhihu_uploads:/data -v "$PWD/backup":/backup alpine tar xzf
 - 登录**不设图形验证码**：前端不再做本地假校验，仅依赖服务端账号+IP 失败限流（15 分钟内失败 5 次锁定 15 分钟）；如需验证码须由后端生成并校验（见检测报告 P1-9）。
 - 上传文件存本地磁盘卷（`buzhihu_uploads`），未接对象存储；前端文件历史路径 `/files/**` 由后端直出。
 - 前端 CSP 默认未启用；HTTPS 需自行在前置 SLB 或宿主 Nginx 终止 TLS。
-- 后端已有自动化测试：`src/test` 下 27 个测试类、300 项测试（JUnit 5 + Mockito），`mvn test` 可跑，CI 运行 `mvn -B verify`；前端暂无自动化测试脚本，以 `npm run build` 与接口冒烟回归为主。
+- 后端已有自动化测试：`src/test` 下 27 个测试类、310 项测试（JUnit 5 + Mockito），`mvn test` 可跑，CI 运行 `mvn -B verify`；前端暂无自动化测试脚本，以 `npm run build` 与接口冒烟回归为主。
 
 ## ✅ 测试与 CI
 
 - **CI**：[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)，在 push 到 `main` / `upgrade/prod-hardening` 及 `pull_request` 到 `main` 时触发：
-  - `backend`：JDK 17（temurin）+ Maven 缓存，在 `buzhihu_project/springboot` 下执行 `mvn -B verify`（先运行 27 个测试类 / 300 项测试，再打包可执行 jar），并上传 `target/*.jar` 产物；
+  - `backend`：JDK 17（temurin）+ Maven 缓存，在 `buzhihu_project/springboot` 下执行 `mvn -B verify`（先运行 27 个测试类 / 310 项测试，再打包可执行 jar），并上传 `target/*.jar` 产物；
   - `frontend`：Node 20 + npm 缓存，在 `buzhihu_project/vue` 下执行 `npm ci --no-audit --no-fund`、`npm run build`（Vite → `dist/`），并上传 `dist` 产物。
 - 徽章见页面顶部（`main` 分支 CI 状态）。
-- 后端测试现状：27 个测试类、300 项测试（JUnit 5 + Mockito；`src/test`），最近一次本地结果为 `Tests run: 300, Failures: 0, Errors: 0, Skipped: 0`。
+- 后端测试现状：27 个测试类、310 项测试（JUnit 5 + Mockito；`src/test`），最近一次本地结果为 `Tests run: 310, Failures: 0, Errors: 0, Skipped: 0`。
 - **本地验证命令**：
   ```bash
   # 后端（运行全部测试并打包；只跑测试可用 mvn -B test）
@@ -298,7 +299,7 @@ docker run --rm -v buzhihu_uploads:/data -v "$PWD/backup":/backup alpine tar xzf
 - [x] 数据库迁移 Flyway 化（V1 基线 / V2 安全升级 / V3 审计加固索引）
 - [x] Docker 化部署（`deploy/` 多阶段 Dockerfile、Nginx 分流、Compose 一键启动）
 - [x] GitHub Actions CI（后端测试+打包 + 前端构建）
-- [x] 后端单元/切片测试（27 个测试类 / 300 项；`mvn test` 可跑，CI 执行 `mvn -B verify`）
+- [x] 后端单元/切片测试（27 个测试类 / 310 项；`mvn test` 可跑，CI 执行 `mvn -B verify`）
 - [ ] 全文搜索（目前为 LIKE 模糊匹配）、@ 提及通知、找回密码、对象存储等（见「规划方向」）
 
 详细的问题排查与架构决策过程见 [`项目体检报告.md`](./项目体检报告.md)，部署运维细节见 [`docs/DEPLOY.md`](./docs/DEPLOY.md)。
