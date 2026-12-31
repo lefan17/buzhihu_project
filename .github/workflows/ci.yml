@@ -36,7 +36,7 @@ jobs:
           cache-dependency-path: buzhihu_project/springboot/pom.xml
 
       - name: Test and build backend jar (mvn verify)
-        # src/test 下现有 21 个测试类 / 275 项测试（JUnit 5）；verify 会先跑 surefire 测试再打包可执行 jar
+        # src/test 下现有 35 个测试类 / 364 项测试（JUnit 5 + Mockito）；verify 会先跑 surefire 测试再打包可执行 jar
         run: mvn -B verify
 
       - name: Upload backend jar artifact

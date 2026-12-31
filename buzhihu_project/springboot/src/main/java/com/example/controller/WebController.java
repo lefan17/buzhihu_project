@@ -1,5 +1,6 @@
 package com.example.controller;
 
+import cn.hutool.core.net.NetUtil;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
 import com.example.common.Result;
@@ -19,7 +20,6 @@ import org.springframework.web.bind.annotation.*;
 
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
-import java.util.Arrays;
 
 /**
  * 基础前端接口
@@ -37,9 +37,9 @@ public class WebController {
     private LoginAttemptService loginAttemptService;
 
     /**
-     * F-05：可信代理白名单（逗号分隔的远端 IP）。仅当直接远端属于该列表时才解析
-     * X-Forwarded-For / X-Real-IP；默认空=永不信任转发头，直接使用 remoteAddr，
-     * 防止伪造 XFF 绕过账号+IP 限流。
+     * F-05：可信代理白名单（逗号分隔，支持精确 IP 或 CIDR 网段，如 172.31.0.0/24）。
+     * 仅当直接远端命中该列表时才解析 X-Forwarded-For / X-Real-IP；默认空=永不信任转发头，
+     * 直接使用 remoteAddr，防止伪造 XFF 绕过账号+IP 限流。IPv6 仅支持精确匹配。
      */
     @Value("${trusted-proxies:}")
     private String trustedProxies;
@@ -76,8 +76,36 @@ public class WebController {
     }
 
     private boolean isTrustedProxy(String ip) {
-        return ip != null && StrUtil.isNotBlank(trustedProxies)
-                && Arrays.stream(trustedProxies.split(",")).map(String::trim).anyMatch(t -> !t.isEmpty() && t.equals(ip));
+        return isTrustedProxy(ip, trustedProxies);
+    }
+
+    /**
+     * 判断 ip 是否为可信代理：规则以逗号分隔，支持精确 IP 与 IPv4 CIDR 网段；
+     * 非法或无法解析的条目一律忽略（不影响其他条目），空配置永不信任。
+     */
+    static boolean isTrustedProxy(String ip, String trustedProxies) {
+        if (ip == null || StrUtil.isBlank(trustedProxies)) {
+            return false;
+        }
+        for (String item : trustedProxies.split(",")) {
+            String rule = item.trim();
+            if (rule.isEmpty()) {
+                continue;
+            }
+            if (rule.equals(ip)) {
+                return true;
+            }
+            if (rule.contains("/")) {
+                try {
+                    if (NetUtil.isInRange(ip, rule)) {
+                        return true;
+                    }
+                } catch (Exception ignored) {
+                    // 非法 CIDR 条目或地址族不匹配（如 IPv6 对比 IPv4 CIDR）：忽略该条目
+                }
+            }
+        }
+        return false;
     }
 
     /**

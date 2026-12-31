@@ -3,6 +3,7 @@
 > 适用版本：后端 Spring Boot 3.5.16 / Java 17，前端 Vue 3 + Vite，数据库 MySQL 8.4 (LTS)。
 > 本文档所有命令均在**仓库根目录**（`buzhihu_project`，即 Git 根 / 含 `deploy/` 与 `manager.sql` 的那一层）执行。
 > 文中的部署物均经过 `docker compose config` 与 YAML / Nginx 配置静态核对；**三容器（mysql 8.4 / backend / frontend）已在本机 Docker Desktop（Linux 容器）用 `docker compose -f deploy/docker-compose.yml up -d --build` 实际构建并启动**，首次启动后经 Nginx 入口完成登录、看板、静态资源与 API 反代冒烟（证据见 `docs/UPGRADE_REPORT.md` 第 4 节与 `_audit/docker_compose_up3.log`（成功构建启动，exit=0）、`_audit/docker_verify.log`（手写冒烟留痕）；第 1/2 次失败构建记录为 `_audit/docker_compose_up.log`、`_audit/docker_compose_up2.log`）。
+> 2026-12-31 设计复核修复（活动权限统一为管理员专属、管理员首次引导、可信代理 CIDR/固定子网、V4 预检与 V5 删冗余索引）之后，对修改过的 `docker-compose.yml` / `docker-compose.dev.yml` 重新执行了 `docker compose config -q`（均 exit=0），**本轮未重跑容器构建/启动**；三容器运行证据仍为上一轮所列日志。
 
 ## 1. 部署架构
 
@@ -16,10 +17,10 @@ frontend 容器（nginx:1.27-alpine）
                                                      │
 backend 容器（eclipse-temurin:17-jre，非 root 用户 appuser）  ◄─ depends_on: mysql healthy
   ├─ Spring Boot 3.5.16，SPRING_PROFILES_ACTIVE=prod，端口 9091（不发布到宿主机）
-  ├─ 启动时 Flyway 自动迁移；上传文件写入 /app/files（命名卷 buzhihu_uploads）
+  ├─ 启动时 Flyway 预检 + 自动迁移（V1→V5）；上传文件写入 /app/files（命名卷 buzhihu_uploads）
   └─ 健康检查 GET http://127.0.0.1:9091/actuator/health
                                                      │
-mysql 容器（mysql:8.4）  ◄─ 数据卷 buzhihu_mysql_data；首次初始化导入 manager.sql
+mysql 容器（mysql:8.4）  ◄─ 数据卷 buzhihu_mysql_data；生产初始化空库（Flyway 建表）；仅 dev 覆盖导入 manager.sql 种子
 ```
 
 | 文件 | 作用 |
@@ -28,10 +29,10 @@ mysql 容器（mysql:8.4）  ◄─ 数据卷 buzhihu_mysql_data；首次初始�
 | `deploy/maven-settings.xml` | 构建期 Maven 设置：只把 `central` 镜像到 `https://maven.aliyun.com/repository/public`（本机实测直连 Maven Central 下载 `logback-classic:1.5.34` 曾握手失败）。不使用阿里云的机器：删除本文件，并去掉 `backend.Dockerfile` 中的 `-s maven-settings.xml`（或改为自建 mirror/代理） |
 | `deploy/frontend.Dockerfile` | 多阶段：`node:20-alpine` 执行 `npm ci` + `npm run build` → `nginx:1.27-alpine` 托管 `dist/` 与反代配置 |
 | `deploy/nginx.conf` | SPA history 路由、API 前缀分流、`/login`/`/register` 按方法分流、缓存、gzip、安全头 |
-| `deploy/docker-compose.yml` | `mysql` + `backend` + `frontend` 三服务编排（Compose v2，无 `version` 字段） |
+| `deploy/docker-compose.yml` | `mysql` + `backend` + `frontend` 三服务编排（Compose v2，无 `version` 字段）；三服务加入固定子网 `buzhihu`（`COMPOSE_SUBNET`，默认 `172.31.0.0/24`），`TRUSTED_PROXIES` 默认该网段，可选管理员首次引导变量 |
 | `deploy/.env.example` | 环境变量模板（占位值，不含真实密钥） |
 | `.dockerignore` | 构建上下文排除 `node_modules`、`dist`、`target`、本地上传的 `files`、`_audit`、`_m2repo`、`.git` 等，仅放行 `buzhihu_project/files/` 下的 2 张种子演示图（`1697438073596-avatar.png`、`1744708788527-bingyin.jpg`） |
-| `.github/workflows/ci.yml` | GitHub Actions：后端 `mvn package` + 前端 `npm ci && npm run build` |
+| `.github/workflows/ci.yml` | GitHub Actions：后端 `mvn -B verify`（先跑 surefire 测试再打包）+ 前端 `npm ci && npm run build` + `docker compose config -q` 静态校验 |
 
 **构建上下文约定**：两个 Dockerfile 都假设构建上下文是**仓库根**（`COPY buzhihu_project/...` 与 `COPY deploy/nginx.conf`）。在 `deploy/` 目录下手工构建时用 `-f backend.Dockerfile ... ..`。Compose 中已写 `context: ..`。
 
@@ -40,7 +41,7 @@ mysql 容器（mysql:8.4）  ◄─ 数据卷 buzhihu_mysql_data；首次初始�
 | 变量 | 使用方 | 说明 | 缺省 |
 |---|---|---|---|
 | `SPRING_PROFILES_ACTIVE` | backend | `dev` / `prod`；Compose 固定为 `prod` | `dev` |
-| `DB_URL` | backend | JDBC URL；Compose 指向 `mysql:3306/xm-blog` | dev 本地 `localhost:3306/xm-blog` |
+| `DB_URL` | backend | JDBC URL；Compose 默认指向 `mysql:3306/xm-blog?...sslMode=REQUIRED...`（`${DB_URL:-...}` 可被 `.env` 覆盖，对接外部/托管数据库时填写 TLS 串） | dev 本地 `localhost:3306/xm-blog` |
 | `DB_USERNAME` | backend | 数据库账号 | `root`（Compose 可用 `DB_USERNAME` 覆盖） |
 | `DB_PASSWORD` | backend / mysql | Compose 中两端都取 `MYSQL_ROOT_PASSWORD` | dev `123456`；**prod 必填** |
 | `JWT_SECRET` | backend | 至少 32 字节随机串；`openssl rand -base64 48` 生成 | dev 有开发默认串；**prod 必填，过短拒绝启动** |
@@ -49,6 +50,10 @@ mysql 容器（mysql:8.4）  ◄─ 数据卷 buzhihu_mysql_data；首次初始�
 | `UPLOAD_DIR` | backend | 上传/读取目录（`app.upload-dir`）；镜像内为 `/app/files`，compose 挂 `uploads` 卷 | 本地默认 工作目录/files（`mvn spring-boot:run` 固定在工程根运行）；镜像 `/app/files` |
 | `PUBLIC_PORT` | Compose | 宿主机发布端口 → frontend:80 | `8080` |
 | `JAVA_OPTS` | Compose / backend 镜像 | JVM 参数 | `-Xms256m -Xmx512m` |
+| `COMPOSE_SUBNET` | Compose | `buzhihu` 自定义桥接子网 | `172.31.0.0/24`；修改后同步改 `TRUSTED_PROXIES` |
+| `TRUSTED_PROXIES` | backend | 可信代理 IP 或 IPv4 CIDR 列表（逗号分隔；IPv6 仅精确匹配；勿填 `0.0.0.0/0`）；位于可信代理之后的 `X-Forwarded-For` 从右往左取第一个非可信地址 | Compose 默认 `172.31.0.0/24`（容器子网）；非 Compose 默认空（不信任转发头） |
+| `ADMIN_BOOTSTRAP_USERNAME` | backend | 仅当 `admin` 表为空时引导创建首个管理员的用户名（3–20 位字母/数字/下划线）；已有管理员时忽略 | 空（不引导） |
+| `ADMIN_BOOTSTRAP_PASSWORD` | backend | 首次管理员初始密码（8–32 位且同时含字母和数字；BCrypt 存储）；创建成功后请从 `.env` 移除并重建 backend | 空（不引导）；**只设一个会启动报错** |
 
 说明：
 
@@ -57,6 +62,8 @@ mysql 容器（mysql:8.4）  ◄─ 数据卷 buzhihu_mysql_data；首次初始�
 - Compose 中 `${VAR:?提示}` 表示必填：`MYSQL_ROOT_PASSWORD`、`JWT_SECRET`（`DB_PASSWORD` 复用 `MYSQL_ROOT_PASSWORD`）。没准备 `deploy/.env` 时 `docker compose` 会直接报错并指出变量名。
 - `deploy/.env.example` 里 `JWT_SECRET` 的占位值 `please-change-me` 故意不足 32 位：复制模板后若忘记替换，后端会启动失败（fail-fast），不会带着公开占位密钥上线；务必用 `openssl rand -base64 48` 生成真随机值。
 - `DB_USERNAME` 可选覆盖为最小权限账号（需先在 MySQL 中手工创建，仅授予 `xm-blog.*` 的 DML 权限）；默认用 root 以便一键启动。
+- **可信代理**：`TRUSTED_PROXIES` 现支持精确 IP 与 IPv4 CIDR（IPv6 仅精确）。Compose 把三服务放进固定子网 `buzhihu`（`COMPOSE_SUBNET`），默认 `TRUSTED_PROXIES=172.31.0.0/24`，所以 backend 能拿到 Nginx 转发的真实客户端地址（`X-Forwarded-For` 从右往左解析，左侧伪造值不会被采信）；请勿填 `0.0.0.0/0`。若改了 `COMPOSE_SUBNET`，同步修改 `TRUSTED_PROXIES`。
+- **管理员首次引导**：空库（`admin` 表无记录）且同时设置了 `ADMIN_BOOTSTRAP_USERNAME` 与 `ADMIN_BOOTSTRAP_PASSWORD` 时，启动会通过 `AdminService.add` 创建首个管理员（复用用户名/密码强度校验）；已有管理员则忽略这两个变量；只设其中一个会在启动时报 `首次管理员引导配置不完整` 并中止。创建成功后请从 `deploy/.env` 删除它们并重建 backend，避免明文密码长期留在环境文件里（日志不会打印密码）。
 
 ## 3. 快速部署
 
@@ -64,11 +71,13 @@ mysql 容器（mysql:8.4）  ◄─ 数据卷 buzhihu_mysql_data；首次初始�
 # 仓库根目录
 cp deploy/.env.example deploy/.env
 # 编辑 deploy/.env：改 MYSQL_ROOT_PASSWORD、JWT_SECRET、CORS_ALLOWED_ORIGINS（必要时 PUBLIC_PORT）
+# 生产首次部署再设置 ADMIN_BOOTSTRAP_USERNAME / ADMIN_BOOTSTRAP_PASSWORD（仅空 admin 表生效），创建成功后移除
+# 可选：DB_URL 覆盖外部数据库、COMPOSE_SUBNET/TRUSTED_PROXIES 调整容器子网、PUBLIC_BASE_URL 等
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps
 ```
 
-- 首次启动顺序：`mysql` 初始化（建库 `xm-blog` → 导入 `manager.sql` 13 张表 + 种子数据）→ 健康后 `backend` 启动（Flyway 迁移 → 监听 9091）→ `/actuator/health` 变 `UP` → 健康后 `frontend` 启动（Nginx 80，映射到宿主机 `PUBLIC_PORT`）。
+- 首次启动顺序（生产 base compose）：`mysql` 初始化（建库 `xm-blog` 空库，不导入种子）→ 健康后 `backend` 启动（Flyway 预检 + `V1→V5` 迁移；若设置了 `ADMIN_BOOTSTRAP_*` 且 `admin` 表为空则创建首个管理员 → 监听 9091）→ `/actuator/health` 变 `UP` → 健康后 `frontend` 启动（Nginx 80，映射到宿主机 `PUBLIC_PORT`）。本地演示叠加 `docker-compose.dev.yml` 时，`mysql` 初始化会先导入 `manager.sql`（V1–V3 快照：13 张表 + 种子），dev 覆盖文件设 `SPRING_FLYWAY_BASELINE_VERSION=3`，backend 启动后再自动执行 V4、V5。
 - 访问 `http://<宿主机IP>:<PUBLIC_PORT>`。
 - **不要**在仓库里提交 `deploy/.env`；根 `.gitignore` 已包含 `deploy/.env`、`.env`、`.env.local`（与 `*.bak-*`）规则。
 - **端口冲突提醒（Windows）**：Docker Desktop 自身的后台进程 `com.docker.backend.exe` 会监听 `8080`（uvicorn），此时 compose 默认的 `PUBLIC_PORT=8080` 会端口冲突且 Vite dev server 也会顺延到 8081。遇到时在 `deploy/.env` 里设置 `PUBLIC_PORT=8088`（或其他空闲端口）；`CORS_ALLOWED_ORIGINS` 不设置时 compose 默认值会跟随 `PUBLIC_PORT`（`http://localhost:${PUBLIC_PORT:-8080}`），若显式设置了 `CORS_ALLOWED_ORIGINS` 请同步改成新端口，否则经 Nginx 同源入口的 POST 会被 Spring CORS 判 403。
@@ -77,11 +86,12 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps
 
 ### 3.1 首次上线的账号处理
 
-`manager.sql` 内置演示账号：`admin / admin`（管理员）、`zhangsan / 123456`、`lisi / 123456`。**生产环境必须改密**：
+生产 base compose 不导入 `manager.sql`，因此**没有**默认管理员；首次部署按以下步骤创建：
 
-1. 首次登录后立即在「个人信息 / 修改密码」修改 `admin` 密码；或
-2. 不导入种子数据，直接在数据库中插入自己的管理员（`admin.password` 存 BCrypt 哈希；新密码需满足 8–32 位且同时包含字母与数字）。
-3. 不需要的演示用户（`zhangsan`、`lisi`）建议删除或封禁。
+1. 在 `deploy/.env` 同时设置 `ADMIN_BOOTSTRAP_USERNAME`（3–20 位字母/数字/下划线）与 `ADMIN_BOOTSTRAP_PASSWORD`（8–32 位且同时包含字母和数字），然后 `docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build`。
+2. 后端启动时若 `admin` 表为空，会用 `AdminService.add` 创建该管理员（BCrypt 存储；用户名/密码不合规会启动失败并中止，日志不打印明文密码）。`admin` 表已有记录时这两个变量被忽略；只设一个会启动报错 `首次管理员引导配置不完整`，需要两个都设或都不设。
+3. 登录后台完成首次验证后，从 `deploy/.env` 删除 `ADMIN_BOOTSTRAP_USERNAME` / `ADMIN_BOOTSTRAP_PASSWORD` 并重建 backend（`up -d --build`），避免初始密码长期留在环境文件里。
+4. **仅本地演示**（`-f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml`）才会导入 `manager.sql` 种子账号：`admin / admin`、`zhangsan / 123456`、`lisi / 123456`；上线前必须改密或删除，**不要**用这些账号作为生产管理员。
 
 ## 4. Nginx 分流规则
 
@@ -172,24 +182,27 @@ docker run --rm -v buzhihu_uploads:/data -v "$PWD/backup":/backup alpine tar xzf
 
 ## 7. 升级与迁移
 
-- **Flyway 自动迁移**：`buzhihu_project/springboot/src/main/resources/db/migration/` 下的版本脚本在后端启动时自动执行（V1 基线建表、V2 安全升级）。`baseline-on-migrate: true` + `baseline-version: 1`：
-  - 空库：按顺序执行 V1、V2…；
-  - 已有旧表（旧库或已导入 `manager.sql`）：自动把版本 1 记为 baseline（不重复执行 V1），再执行 V2 及之后版本；
+- **Flyway 自动迁移**：`buzhihu_project/springboot/src/main/resources/db/migration/` 下的版本脚本在后端启动时自动执行（V1 基线建表、V2 安全升级、V3 审计加固索引、V4 P2 加固、V5 删除冗余索引）。`baseline-on-migrate: true` + `baseline-version: 1`：
+  - 空库：按顺序执行 V1 → V2 → V3 → V4 → V5；
+  - 已有旧表（旧库或已导入 `manager.sql`）：自动把版本 1 记为 baseline（不重复执行 V1），再执行 V2 之后尚未应用的版本（如旧库会补跑 V4、V5；导入 `manager.sql` 后设 `baseline-version=3` 则直接跑 V4、V5）；
   - **不要**手工改表后期待 Flyway 自动对齐；迁移失败会中止启动，先修复数据再重启。
 - **升级步骤**：
   1. `git pull` 拿到新代码；
   2. 备份数据库与上传卷（第 6 节）；
-  3. 检查旧库是否有重复数据——V2 会创建唯一索引 `uk_user_username`（`user.username`）与 `uk_category_name`（`category.name`），并新增 `token_version` 列与若干普通索引；重复数据会导致迁移失败并中止 backend 启动：
+  3. 检查旧库是否有重复数据——V2 会创建唯一索引 `uk_user_username`（`user.username`）与 `uk_category_name`（`category.name`），并新增 `token_version` 列与若干普通索引；V3 会创建 `admin.username` 唯一索引并补 5 个普通索引；V4 会给 `report` 新增 `pending_key` 生成列 + `uk_report_pending`（同一用户对同一 `module+fid` 只允许一条 `status=0` 待处理举报），并把 `notice.content` 扩为 TEXT、新增 4 个索引；V5 删除 V4 多建的冗余索引 `idx_activity_sign_activity`。重复数据会导致迁移失败并中止 backend 启动：
      ```sql
-     SELECT username, COUNT(*) c FROM `user` GROUP BY username HAVING c > 1;
-     SELECT name, COUNT(*) c FROM `category` GROUP BY name HAVING c > 1;
-     ```
-     先清理/改名重复项（或合并）后再升级；完整变更以 `springboot/src/main/resources/db/migration/V2__security_upgrade.sql` 为准。
+      SELECT username, COUNT(*) c FROM `user` GROUP BY username HAVING c > 1;
+      SELECT username, COUNT(*) c FROM `admin` GROUP BY username HAVING c > 1;
+      SELECT name, COUNT(*) c FROM `category` GROUP BY name HAVING c > 1;
+      SELECT user_id, module, fid, COUNT(*) c FROM `report` WHERE status = 0 GROUP BY user_id, module, fid HAVING c > 1;
+      ```
+     先清理/改名重复项（或合并）后再升级；完整变更以 `springboot/src/main/resources/db/migration/V*__*.sql` 为准。**重复的待处理举报**请按 `deploy/preflight/v4_report_duplicates.sql` 排查并按其末尾人工清理步骤处理（只读查询与注释态事务 SQL；默认保留每组最新一条，其余置 `status=1`、`handle_result='DUPLICATE'`）。后端启动时 `FlywayPrecheckConfig` 会先做只读预检：若发现重复，启动中止并报告重复组数与此 SQL 文件路径，不会执行迁移。
   4. `docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build`（只重建有变化的镜像；数据卷保留）；
   5. 观察 `backend` 日志里的 Flyway 迁移记录与启动结果，检查 `docker compose ... ps` 健康状态；
   6. 按第 9 节冒烟。
 - **回滚**：代码回退到上一个 tag/commit 后重新 `up -d --build`。注意 Flyway 迁移脚本对已执行的库不会再回滚——若新版本包含破坏性 DDL，需用升级前的备份恢复数据库；因此升级前的备份是硬要求。
 - **旧库导入 `manager.sql` 的注意**：`manager.sql` 会 `DROP TABLE IF EXISTS` 并重建 13 张表，只适合初始化空库/演示；生产升级不要重导它。
+- **`manager.sql` 的版本**：当前 `manager.sql` 是 **V1–V3 结构快照**（13 表 + V1–V3 索引 + 种子），不包含 V4 的 `report.pending_key`/`uk_report_pending`、`notice.content` TEXT、4 个新索引，也不含 V5 的删索引；手工导入后把 Flyway 记为 V3 基线（`SPRING_FLYWAY_BASELINE_VERSION=3`），Flyway 会自动执行 V4、V5。
 
 ## 8. 日志与监控
 
@@ -207,7 +220,8 @@ docker run --rm -v buzhihu_uploads:/data -v "$PWD/backup":/backup alpine tar xzf
 - [ ] `docker compose ... ps` 三个服务均为 `healthy`/`running`；
 - [ ] `GET http://<host>:<PORT>/` 返回 200 且为前端页面；
 - [ ] 直接刷新 `/login`、`/register`、`/front/home`、`/home`（深链刷新）不 404；
-- [ ] `admin / admin` 能登录后台（**立即改密**）；`zhangsan / 123456` 能登录前台；
+- [ ] 生产用 `ADMIN_BOOTSTRAP_*` 引导创建的管理员能登录后台（验证后从 `.env` 移除这两个变量并重建 backend）；仅本地演示才用 `admin / admin`、`zhangsan / 123456`（上线前改密/删除）；
+- [ ] 权限矩阵实测：普通用户调用 `POST /activity/add`、`PUT /activity/update`、`DELETE /activity/delete/{id}` 均返回 403（`{"code":"403","msg":"无权限操作"}`，无写入）；管理员带有效 `userId`（普通用户）创建/编辑活动成功；普通用户浏览活动/报名/取消报名正常；
 - [ ] 前台首页/博客详情/活动/公告加载正常，搜索结果返回（标题/正文关键词）；
 - [ ] 发一篇博客（含富文本）、上传一张图片（≤20MB，jpg/png 等）成功并能在页面显示；
 - [ ] 点赞/收藏/评论/回复/报名/举报各操作一次，通知未读角标变化正常；
@@ -222,6 +236,9 @@ docker run --rm -v buzhihu_uploads:/data -v "$PWD/backup":/backup alpine tar xzf
 | 现象 | 排查方向 |
 |---|---|
 | `docker compose` 报 `required variable ... is missing` | 未带 `--env-file deploy/.env` 或 `deploy/.env` 未创建/缺字段；从 `deploy/.env.example` 复制并填写必填项 |
+| backend 启动报 `首次管理员引导配置不完整` | `ADMIN_BOOTSTRAP_USERNAME` / `ADMIN_BOOTSTRAP_PASSWORD` 只设置了一个；空 `admin` 表需要两个同时设置（或都留空后手工处理），已有管理员时两者都会被忽略 |
+| backend 启动报 `Flyway V4 迁移被阻止：report 表存在 N 组重复的待处理（status=0）举报…` | 旧库有重复待处理举报；按 `deploy/preflight/v4_report_duplicates.sql` 只读查出并人工清理（每组保留最新一条，其余置 `status=1`/`handle_result='DUPLICATE'`）后重启；不要直接跳过 Flyway 或手工加列 |
+| 生产部署后没有管理员可登录 | base compose 不导入 `manager.sql`；确认首次启动时已设置 `ADMIN_BOOTSTRAP_USERNAME`/`ADMIN_BOOTSTRAP_PASSWORD` 且 `admin` 表为空，查看 backend 日志中 bootstrap 结果；不要用 `admin/admin` 或公开注册接口 |
 | backend 启动失败，日志提示 JWT 密钥过短/为空 | `JWT_SECRET` 至少 32 字节随机串；`SPRING_PROFILES_ACTIVE=prod` 下必须显式提供 |
 | backend 启动失败，Flyway 报错唯一键冲突/重复数据 | 旧库有重复用户名等数据，按第 7 节先查重清理，再从备份恢复后重试 |
 | backend 一直 `unhealthy`、frontend 未启动 | 看 `docker compose ... logs backend`：多为数据库连接失败（`MYSQL_ROOT_PASSWORD` 改了但旧数据卷里密码还是旧的）或 Flyway 失败。**修改 `MYSQL_ROOT_PASSWORD` 只对首次初始化生效**；已有卷需进库改密码或 `down -v` 重新初始化（后者清空数据） |

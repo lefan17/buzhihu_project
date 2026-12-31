@@ -76,21 +76,17 @@ public class ActivityService {
     private UserMapper userMapper;
 
     /**
-     * 新增（写入活动归属人：普通用户强制本人；管理员必须显式选择作者用户）
+     * 新增活动（方案甲：活动仅管理员发布维护；作者必须是管理员显式选择的普通用户）
      */
     @Transactional(rollbackFor = Exception.class)
     public Integer add(ActivityAddDTO dto) {
+        requireAdmin();
         Activity activity = new Activity();
         BeanUtils.copyProperties(dto, activity);
         validateActivity(activity);
-        Account currentUser = TokenUtils.getCurrentUser();
-        // admin 与 user 是两张表、id 会撞车：管理员/系统创建时绝不把 admin.id 写入 user_id，
-        // 而是使用请求中显式选择的普通用户作者（userId），由 requireValidAuthor 校验。
-        if (currentUser != null && RoleEnum.USER.name().equals(currentUser.getRole()) && currentUser.getId() != null) {
-            activity.setUserId(currentUser.getId());
-        } else {
-            activity.setUserId(requireValidAuthor(dto.getUserId()));
-        }
+        // admin 与 user 是两张表、id 会撞车：活动必须归属普通用户作者，
+        // 使用请求中显式选择的 userId，由 requireValidAuthor 校验存在、未封禁且角色为 USER。
+        activity.setUserId(requireValidAuthor(dto.getUserId()));
         activity.setReadCount(0);
         activity.setSignCount(0);
         activityMapper.insert(activity);
@@ -115,10 +111,29 @@ public class ActivityService {
     }
 
     /**
-     * 删除（应用层级联清理报名/评论/点赞/收藏/通知/举报）
+     * 服务层权限兜底：活动写操作（发布/编辑/删除）仅管理员可执行。
+     * 与 JwtInterceptor 对 /activity/ 写路径的规则保持一致，防止绕过拦截器或后续放宽路由时越权。
+     */
+    private void requireAdmin() {
+        Account currentUser = TokenUtils.getCurrentUser();
+        if (currentUser == null || !RoleEnum.ADMIN.name().equals(currentUser.getRole())) {
+            throw new CustomException(ResultCodeEnum.NO_AUTH);
+        }
+    }
+
+    /**
+     * 删除（仅管理员；应用层级联清理报名/评论/点赞/收藏/通知/举报）
      */
     @Transactional(rollbackFor = Exception.class)
     public void deleteById(Integer id) {
+        requireAdmin();
+        deleteCascade(id);
+    }
+
+    /**
+     * 活动级联删除（调用方负责管理员权限；供本类删除与管理员管理的内部级联流程复用）
+     */
+    private void deleteCascade(Integer id) {
         activitySignMapper.deleteByActivityId(id);
         commentMapper.deleteByFidAndModule(id, "活动");
         likesMapper.deleteByFidAndModule(id, "活动");
@@ -133,35 +148,25 @@ public class ActivityService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void deleteBatch(List<Integer> ids) {
+        requireAdmin();
         for (Integer id : ids) {
-            this.deleteById(id);
+            deleteCascade(id);
         }
     }
 
     /**
-     * 修改
+     * 修改活动（仅管理员；可把作者改到另一名有效普通用户，不传 userId 则保持原归属）
      */
     public Integer updateById(ActivityUpdateDTO dto) {
+        requireAdmin();
         Activity dbActivity = activityMapper.selectById(dto.getId());
         if (dbActivity == null) {
             throw new CustomException(ResultCodeEnum.NOT_FOUND.code, "活动不存在");
         }
-        Account currentUser = TokenUtils.getCurrentUser();
-        if (RoleEnum.USER.name().equals(currentUser.getRole())
-                && !currentUser.getId().equals(dbActivity.getUserId())) {
-            throw new CustomException(ResultCodeEnum.NO_AUTH);
-        }
         Activity activity = new Activity();
         BeanUtils.copyProperties(dto, activity);
-        if (currentUser != null && RoleEnum.USER.name().equals(currentUser.getRole())) {
-            // 普通用户编辑不能转移归属
-            activity.setUserId(null);
-        } else if (dto.getUserId() != null) {
-            // 管理员可在编辑时把归属改到另一个有效用户；不传 userId 则保持原归属
-            activity.setUserId(requireValidAuthor(dto.getUserId()));
-        } else {
-            activity.setUserId(null);
-        }
+        // 管理员可在编辑时把归属改到另一个有效用户；不传 userId 则保持原归属
+        activity.setUserId(dto.getUserId() != null ? requireValidAuthor(dto.getUserId()) : null);
         validateActivity(activity);
         activityMapper.updateById(activity);
         return activity.getId();

@@ -233,6 +233,36 @@ class WebControllerLoginTest {
         verify(loginAttemptService).onSuccess("alice", "203.0.113.9");
     }
 
+    @Test
+    @DisplayName("login：可信代理支持 CIDR——直接远端 127.0.0.1 命中 127.0.0.0/8 时解析 XFF")
+    void trustedProxyCidrMatchesDirectProxy() throws Exception {
+        ReflectionTestUtils.setField(controller, "trustedProxies", "127.0.0.0/8");
+        when(userService.login(any(Account.class))).thenReturn((Account) loggedUser("alice", "USER", 5));
+
+        mockMvc.perform(post("/login").contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Forwarded-For", "203.0.113.7")
+                        .content(objectMapper.writeValueAsString(creds("alice", "Abc12345", "USER"))))
+                .andExpect(jsonPath("$.code").value("200"));
+
+        verify(loginAttemptService).onSuccess("alice", "203.0.113.7");
+    }
+
+    @Test
+    @DisplayName("login：可信代理 CIDR 网段内的转发跳被跳过，只取右侧第一个非可信地址")
+    void trustedProxyCidrSkipsTrustedHopsFromRight() throws Exception {
+        ReflectionTestUtils.setField(controller, "trustedProxies", "127.0.0.0/8, 172.31.0.0/24");
+        when(userService.login(any(Account.class))).thenReturn((Account) loggedUser("alice", "USER", 5));
+
+        mockMvc.perform(post("/login").contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Forwarded-For", "1.2.3.4, 203.0.113.7, 172.31.0.5")
+                        .content(objectMapper.writeValueAsString(creds("alice", "Abc12345", "USER"))))
+                .andExpect(jsonPath("$.code").value("200"));
+
+        verify(loginAttemptService).onSuccess("alice", "203.0.113.7");
+        verify(loginAttemptService, never()).onSuccess("alice", "1.2.3.4");
+        verify(loginAttemptService, never()).onSuccess("alice", "172.31.0.5");
+    }
+
     // ---------- 注册 ----------
 
     @Test

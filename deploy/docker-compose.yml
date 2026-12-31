@@ -18,8 +18,11 @@
 #   - deploy/.env 含真实密码/密钥，不要提交到 git（CI 只构建产物、不构建镜像）；
 #   - 必填校验：MYSQL_ROOT_PASSWORD、JWT_SECRET 未设置时 compose 直接报错退出；
 #   - 生产不挂载 manager.sql：数据库 xm-blog 由 MYSQL_DATABASE 在首次初始化时创建为空库，
-#     表结构由后端启动时 Flyway（V1 → V2 → V3）创建/升级，不会自动导入 admin/admin 等默认口令种子；
-#     本地演示请叠加 docker-compose.dev.yml 挂回种子脚本。
+#     表结构由后端启动时 Flyway（V1 → V5）创建/升级，不会自动导入 admin/admin 等默认口令种子；
+#     首个管理员在 admin 表为空时由 ADMIN_BOOTSTRAP_USERNAME / ADMIN_BOOTSTRAP_PASSWORD 引导创建
+#     （已有管理员后忽略这两个变量；创建完成请从 .env 移除密码）；
+#   - 容器固定使用自定义子网（COMPOSE_SUBNET，默认 172.31.0.0/24），后端默认信任该网段的转发头；
+#   - 本地演示请叠加 docker-compose.dev.yml 挂回种子脚本（仅本地，禁止生产）。
 # ============================================================
 
 name: buzhihu
@@ -61,6 +64,8 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+    networks:
+      - buzhihu
 
   # ---------- 后端 Spring Boot 3.5.16 / Java 17（容器内 9091） ----------
   backend:
@@ -86,16 +91,21 @@ services:
       # JDBC 加固：已移除 allowMultiQueries（后端 SQL 均为单语句，MyBatis 注解/XML 无分号多语句）。
       # 容器内网默认走 TLS 加密（MySQL 8.4 官方镜像自动生成自签证书，sslMode=REQUIRED 只加密、不校验证书）；
       # 生产/托管 MySQL 建议改为 sslMode=VERIFY_CA&trustCertificateKeyStoreUrl=...（挂载 truststore）并去掉 useSSL。
-      DB_URL: "jdbc:mysql://mysql:3306/xm-blog?useUnicode=true&characterEncoding=utf-8&sslMode=REQUIRED&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai"
+      # 默认连接本 compose 的 mysql 服务；使用外部/托管数据库时可通过 .env 的 DB_URL 覆盖（需包含 TLS 参数）。
+      DB_URL: "${DB_URL:-jdbc:mysql://mysql:3306/xm-blog?useUnicode=true&characterEncoding=utf-8&sslMode=REQUIRED&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai}"
       DB_USERNAME: ${DB_USERNAME:-root}
       # 库账号默认 root，口令直接复用必填的 MYSQL_ROOT_PASSWORD（未设置时 compose 报错退出）
       DB_PASSWORD: "${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}"
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET is required (>=32 bytes)}"
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:${PUBLIC_PORT:-8080}}
-      # 可信代理 IP 列表（逗号分隔，对应 Spring 的 trusted-proxies；为空=不信任任何转发头）。
-      # 经 frontend Nginx 反代时应设为 Nginx 的 IP，否则后端看到的 remoteAddr 都是 Nginx，
-      # 所有请求共享同一登录限流键；当前实现为精确 IP 匹配（不支持 CIDR）。
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      # 可信代理地址/网段（逗号分隔，对应 Spring 的 trusted-proxies；支持精确 IP 与 CIDR）。
+      # 默认信任本 compose 固定子网（仅 mysql/backend/frontend 三个容器，backend 未对外暴露）；
+      # 否则后端看到的 remoteAddr 都是 Nginx，所有请求共享同一登录限流键，且 XFF 不会被采信。
+      # 如修改了 COMPOSE_SUBNET 请同步覆盖 TRUSTED_PROXIES；不要把 0.0.0.0/0 填进来。
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.31.0.0/24}
+      # 首次管理员引导（仅当 admin 表为空时生效；创建后请从 .env 移除密码）
+      ADMIN_BOOTSTRAP_USERNAME: ${ADMIN_BOOTSTRAP_USERNAME:-}
+      ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-}
       JAVA_OPTS: ${JAVA_OPTS:--Xms256m -Xmx512m}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
       UPLOAD_DIR: /app/files
@@ -125,6 +135,8 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+    networks:
+      - buzhihu
 
   # ---------- 前端 Nginx（SPA + 反代，容器内 80，宿主机 PUBLIC_PORT） ----------
   frontend:
@@ -164,6 +176,16 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+    networks:
+      - buzhihu
+
+networks:
+  buzhihu:
+    name: buzhihu_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${COMPOSE_SUBNET:-172.31.0.0/24}
 
 volumes:
   mysql_data:
